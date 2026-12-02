@@ -14,6 +14,7 @@ export interface Hotel {
   name: string;
   description: string;
   booking_url: string;
+  nightly_gbp?: number | null;
 }
 
 export interface Neighborhood {
@@ -46,6 +47,7 @@ export interface TripDocument {
   document_markdown: string;
   places: Place[];
   neighborhoods: Neighborhood[];
+  stay_search?: StaySearch;
   restaurants: string[][];
   itinerary: ItineraryDay[];
   planning?: TripPlanningState;
@@ -85,6 +87,18 @@ export type TripStreamEvent =
   | { type: "done"; slug: string };
 
 export type BudgetTier = "cheap" | "mid" | "premium";
+
+export interface StayPreferences {
+  adults: number;
+  rooms: number;
+  budget: BudgetTier | "any";
+}
+
+export interface StaySearch extends StayPreferences {
+  start_date: string | null;
+  nights: number;
+}
+
 export type Pace = "relaxed" | "balanced" | "packed";
 
 export interface UserProfileIn {

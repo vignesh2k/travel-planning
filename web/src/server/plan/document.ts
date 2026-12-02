@@ -1,5 +1,7 @@
 import type { ItineraryBulletGroup, ItineraryDay, Place, TripDocument } from "@/lib/types";
 
+import { normalizeStaySearch } from "../../lib/stay.ts";
+
 /** Assemble the stored document. Markdown is kept in the legacy format for old consumers. */
 export function buildDocument(input: { days: ItineraryDay[]; places: Place[]; restaurants: string[][] }): TripDocument {
   const days = [...input.days].sort((a, b) => a.number - b.number);
@@ -119,12 +121,15 @@ export function normalizeDocument(raw: unknown): TripDocument {
     itinerary,
   };
   if (isObj(o.planning)) doc.planning = o.planning as unknown as TripDocument["planning"];
+  const staySearch = normalizeStaySearch(o.stay_search);
+  if (staySearch) doc.stay_search = staySearch;
   return doc;
 }
 
 /** After an edit, keep the parts of the old document the editor doesn't touch. */
 export function carryOver(prev: TripDocument, next: TripDocument): TripDocument {
   const out: TripDocument = { ...next, neighborhoods: prev.neighborhoods };
+  if (prev.stay_search) out.stay_search = prev.stay_search;
   if (prev.planning) out.planning = prev.planning;
   return out;
 }

@@ -1,44 +1,42 @@
 "use client";
 
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-import { fetchHotels } from "@/lib/hotels-api";
-import type { Hotel, Neighborhood } from "@/lib/types";
+import { fetchHotels, type StayResults } from "@/lib/hotels-api";
+import { addDays, DEFAULT_STAY_PREFERENCES, MAX_STAY_ADULTS, nightlyRateGbp, STAY_BUDGETS, stayNights, stayTotalGbp } from "@/lib/stay";
+import type { Hotel, Neighborhood, StayPreferences, StaySearch } from "@/lib/types";
 
 import { ReviewLinks } from "./ReviewLinks";
 
 const spring = { type: "spring" as const, stiffness: 320, damping: 28 };
 const LOADING_LINES = ["Reading your itinerary…", "Scouting neighbourhoods…", "Shortlisting hotels…", "Lining up Booking links…"];
-const MIN_ADULTS = 1;
-const MAX_ADULTS = 10;
+const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
+const budgetOptions = Object.keys(STAY_BUDGETS) as StayPreferences["budget"][];
 
-function stayDates(startDate: string | null, days: number): string | null {
-  if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return null;
-  const start = new Date(`${startDate}T00:00:00Z`);
-  if (Number.isNaN(start.getTime())) return null;
-  const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + Math.max(1, days));
-  const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  return `${fmt(start)} – ${fmt(end)}`;
+function stayDates(startDate: string | null, nights: number): string | null {
+  const checkout = startDate && addDays(startDate, nights);
+  if (!startDate || !checkout) return null;
+  const fmt = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `${fmt(startDate)} – ${fmt(checkout)}`;
 }
 
-function AdultsStepper({ value, onChange, disabled }: { value: number; onChange: (n: number) => void; disabled?: boolean }) {
+function PartyStepper({ unit, value, max, onChange, disabled }: { unit: "adult" | "room"; value: number; max: number; onChange: (n: number) => void; disabled: boolean }) {
   const [dir, setDir] = useState(1);
   const step = (d: number) => {
-    const next = Math.min(MAX_ADULTS, Math.max(MIN_ADULTS, value + d));
+    const next = Math.min(max, Math.max(1, value + d));
     if (next === value) return;
     setDir(d);
     onChange(next);
   };
   const btn =
-    "grid size-7 place-items-center rounded-full text-[15px] leading-none text-ink-700 transition-colors hover:bg-cream-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30";
+    "grid size-8 place-items-center rounded-full text-[15px] leading-none text-ink-700 transition-colors hover:bg-cream-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-amber-700 disabled:cursor-not-allowed disabled:opacity-30";
   return (
-    <div className="inline-flex h-9 items-center gap-1 rounded-full border border-ink-900/10 bg-white px-1 shadow-sm" role="group" aria-label="Adults">
-      <motion.button type="button" whileTap={{ scale: 0.85 }} className={btn} onClick={() => step(-1)} disabled={disabled || value <= MIN_ADULTS} aria-label="Fewer adults">
+    <div className="inline-flex h-10 items-center rounded-full border border-ink-900/12 bg-white px-1" role="group" aria-label={`${unit}s`}>
+      <motion.button type="button" whileTap={{ scale: 0.85 }} className={btn} onClick={() => step(-1)} disabled={disabled || value <= 1} aria-label={`Fewer ${unit}s`}>
         −
       </motion.button>
-      <span className="relative flex h-6 w-[4.75rem] items-center justify-center overflow-hidden text-[12.5px] text-ink-700">
+      <span className="relative flex h-6 w-[3.5rem] items-center justify-center overflow-hidden text-[12.5px] text-ink-700">
         <AnimatePresence mode="popLayout" initial={false} custom={dir}>
           <motion.span
             key={value}
@@ -57,12 +55,34 @@ function AdultsStepper({ value, onChange, disabled }: { value: number; onChange:
             {value}
           </motion.span>
         </AnimatePresence>
-        <span className="ml-1">{value === 1 ? "adult" : "adults"}</span>
+        <span className="ml-1">{unit}{value === 1 ? "" : "s"}</span>
       </span>
-      <motion.button type="button" whileTap={{ scale: 0.85 }} className={btn} onClick={() => step(1)} disabled={disabled || value >= MAX_ADULTS} aria-label="More adults">
+      <motion.button type="button" whileTap={{ scale: 0.85 }} className={btn} onClick={() => step(1)} disabled={disabled || value >= max} aria-label={`More ${unit}s`}>
         +
       </motion.button>
     </div>
+  );
+}
+
+function BudgetPicker({ value, onChange, disabled }: { value: StayPreferences["budget"]; onChange: (value: StayPreferences["budget"]) => void; disabled: boolean }) {
+  const name = useId();
+  return (
+    <fieldset disabled={disabled} className="flex flex-wrap items-center gap-2 disabled:opacity-60">
+      <legend className="mb-1.5 text-[12.5px] font-medium text-ink-700">Budget per room</legend>
+      <div className="inline-flex rounded-full border border-ink-900/12 bg-white p-0.5">
+        {budgetOptions.map((option) => {
+          const { symbol, label } = STAY_BUDGETS[option];
+          return (
+            <label key={option} className="group relative">
+              <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} aria-label={option === "any" ? label : `${symbol} ${label}`} className="peer sr-only" />
+              <span className="inline-flex h-9 min-w-10 cursor-pointer items-center justify-center rounded-full px-2.5 text-[13px] font-semibold text-ink-700 transition-colors group-hover:bg-cream-100 peer-checked:bg-ink-900 peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-amber-700 peer-disabled:cursor-not-allowed">
+                {symbol}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }
 
@@ -124,7 +144,9 @@ function BookingButton({ href, name }: { href: string; name: string }) {
   );
 }
 
-function HotelRow({ hotel, destination, index }: { hotel: Hotel; destination: string; index: number }) {
+function HotelRow({ hotel, destination, index, stay }: { hotel: Hotel; destination: string; index: number; stay?: StaySearch }) {
+  const nightly = nightlyRateGbp(hotel.nightly_gbp);
+  const total = stay ? stayTotalGbp(nightly, stay) : null;
   return (
     <motion.li
       variants={{
@@ -138,6 +160,14 @@ function HotelRow({ hotel, destination, index }: { hotel: Hotel; destination: st
       <span className="absolute inset-y-3 left-0 w-0.5 origin-top scale-y-0 rounded-full bg-amber-600 transition-transform duration-300 group-hover:scale-y-100" aria-hidden />
       <p className="text-[13.5px] font-medium text-ink-900">{hotel.name}</p>
       {hotel.description && <p className="mt-0.5 text-[12.5px] leading-snug text-ink-500">{hotel.description}</p>}
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-ink-700">
+        {nightly === null ? "Estimate unavailable" : (
+          <span><strong className="font-semibold tabular-nums text-ink-900">{gbp.format(nightly)}</strong> / room / night</span>
+        )}
+        {total !== null && (
+          <span><strong className="font-semibold tabular-nums text-ink-900">{gbp.format(total)}</strong> est. total</span>
+        )}
+      </div>
       <div className="mt-2 flex flex-wrap items-center gap-1">
         {hotel.booking_url && <BookingButton href={hotel.booking_url} name={hotel.name} />}
         <ReviewLinks name={hotel.name} destination={destination} compact />
@@ -146,7 +176,7 @@ function HotelRow({ hotel, destination, index }: { hotel: Hotel; destination: st
   );
 }
 
-function NeighborhoodCard({ n, index, destination }: { n: Neighborhood; index: number; destination: string }) {
+function NeighborhoodCard({ n, index, destination, stay }: { n: Neighborhood; index: number; destination: string; stay?: StaySearch }) {
   return (
     <motion.article
       layout="position"
@@ -183,7 +213,7 @@ function NeighborhoodCard({ n, index, destination }: { n: Neighborhood; index: n
       )}
       <motion.ul className="divide-y divide-ink-900/6" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.18 } } }}>
         {n.hotels.map((h, i) => (
-          <HotelRow key={h.name} hotel={h} destination={destination} index={i} />
+          <HotelRow key={h.name} hotel={h} destination={destination} index={i} stay={stay} />
         ))}
       </motion.ul>
     </motion.article>
@@ -257,6 +287,7 @@ export function HotelsPanel({
   days,
   startDate,
   neighborhoods,
+  staySearch,
   canEdit,
   onChange,
 }: {
@@ -265,11 +296,12 @@ export function HotelsPanel({
   days: number;
   startDate: string | null;
   neighborhoods: Neighborhood[];
+  staySearch?: StaySearch;
   canEdit: boolean;
-  onChange: (n: Neighborhood[]) => void;
+  onChange: (results: StayResults) => void;
 }) {
   const reduce = useReducedMotion() ?? false;
-  const [adults, setAdults] = useState(2);
+  const [draft, setDraft] = useState<StayPreferences | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [batch, setBatch] = useState(0);
@@ -279,7 +311,12 @@ export function HotelsPanel({
 
   const canFetch = canEdit && !!slug;
   const has = neighborhoods.length > 0;
-  const dates = stayDates(startDate, days);
+  const preferences = draft ?? staySearch ?? DEFAULT_STAY_PREFERENCES;
+  const { adults, rooms, budget } = preferences;
+  const nights = stayNights(days);
+  const dates = stayDates(startDate, nights);
+  const datesChanged = !!staySearch && (staySearch.start_date !== startDate || staySearch.nights !== nights);
+  const sameSearch = !!staySearch && !datesChanged && staySearch.adults === adults && staySearch.rooms === rooms && staySearch.budget === budget;
   const hotelCount = neighborhoods.reduce((n, x) => n + x.hotels.length, 0);
 
   const run = async () => {
@@ -290,10 +327,11 @@ export function HotelsPanel({
     setLoading(true);
     setError(null);
     try {
-      const next = await fetchHotels(slug, adults, c.signal);
+      const next = await fetchHotels(slug, { adults, rooms, budget }, c.signal);
       if (c.signal.aborted) return;
       setBatch((b) => b + 1);
       onChange(next);
+      setDraft(null);
     } catch (e) {
       if (!c.signal.aborted) setError(e instanceof Error ? e.message : "Couldn't find hotels");
     } finally {
@@ -310,46 +348,28 @@ export function HotelsPanel({
         className="space-y-3"
         aria-busy={loading}
       >
-        <header className="flex flex-wrap items-end justify-between gap-2 px-1">
-          <div>
-            <h3 className="font-serif text-[24px] leading-tight text-ink-900">Where to stay</h3>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-300">
-              {[has ? `${neighborhoods.length} areas · ${hotelCount} hotels` : null, dates].filter(Boolean).join(" · ") || destination}
-            </p>
-          </div>
-          <AnimatePresence>
-            {canFetch && has && (
-              <motion.div
-                key="refresh"
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                transition={spring}
-                className="flex items-center gap-1.5"
-              >
-                <AdultsStepper value={adults} onChange={setAdults} disabled={loading} />
-                <motion.button
-                  type="button"
-                  onClick={run}
-                  disabled={loading}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.94 }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink-900/10 bg-white px-3.5 text-[12.5px] font-semibold text-ink-900 shadow-sm hover:border-ink-900/25 disabled:cursor-wait disabled:opacity-70"
-                >
-                  <motion.span
-                    aria-hidden
-                    animate={loading && !reduce ? { rotate: 360 } : { rotate: 0 }}
-                    transition={loading ? { duration: 0.9, repeat: Infinity, ease: "linear" } : spring}
-                    className="inline-block"
-                  >
-                    ↻
-                  </motion.span>
-                  {loading ? "Refreshing" : "Refresh"}
-                </motion.button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+        <header className="px-1">
+          <h3 className="font-serif text-[24px] leading-tight text-ink-900">Where to stay</h3>
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-500">{dates || destination}</p>
         </header>
+
+        {canFetch && (
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-1 pb-1">
+            <BudgetPicker value={budget} onChange={(budget) => setDraft({ adults, rooms, budget })} disabled={loading} />
+            <div className="flex flex-wrap items-center gap-2">
+              <PartyStepper unit="adult" value={adults} max={MAX_STAY_ADULTS} onChange={(adults) => setDraft({ adults, rooms: Math.min(rooms, adults), budget })} disabled={loading} />
+              <PartyStepper unit="room" value={rooms} max={adults} onChange={(rooms) => setDraft({ adults, rooms, budget })} disabled={loading} />
+            </div>
+            <button
+              type="button"
+              onClick={run}
+              disabled={loading}
+              className="inline-flex h-10 items-center rounded-full bg-ink-900 px-4 text-[13px] font-semibold text-white transition-colors hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:cursor-wait disabled:opacity-60"
+            >
+              {loading ? "Finding stays…" : sameSearch ? "Refresh stays" : "Find stays"}
+            </button>
+          </div>
+        )}
 
         <AnimatePresence>
           {error && (
@@ -390,13 +410,26 @@ export function HotelsPanel({
               exit={{ opacity: 0, y: -8, transition: { duration: 0.15 } }}
               variants={{ hidden: {}, show: { transition: { staggerChildren: 0.12 } } }}
             >
+              <div className="space-y-0.5 px-1 text-[12px] leading-snug text-ink-700" aria-live="polite">
+                <p className="font-semibold">
+                  {staySearch && [
+                    STAY_BUDGETS[staySearch.budget].label,
+                    `${staySearch.adults} ${staySearch.adults === 1 ? "adult" : "adults"}`,
+                    `${staySearch.rooms} ${staySearch.rooms === 1 ? "room" : "rooms"}`,
+                    `${staySearch.nights} ${staySearch.nights === 1 ? "night" : "nights"}`,
+                    datesChanged ? stayDates(staySearch.start_date, staySearch.nights) ?? "Flexible dates" : null,
+                  ].filter(Boolean).join(" · ")}
+                  {!staySearch && `${neighborhoods.length} ${neighborhoods.length === 1 ? "area" : "areas"} · ${hotelCount} ${hotelCount === 1 ? "hotel" : "hotels"}`}
+                </p>
+                <p className="text-ink-500">Prices are estimates in GBP. Check current prices and availability on Booking.com.</p>
+              </div>
               <motion.div
                 className="space-y-3"
                 animate={{ opacity: loading ? 0.45 : 1, filter: loading ? "blur(1.5px) saturate(0.7)" : "blur(0px) saturate(1)" }}
                 transition={{ duration: 0.3 }}
               >
                 {neighborhoods.map((n, i) => (
-                  <NeighborhoodCard key={n.label} n={n} index={i} destination={destination} />
+                  <NeighborhoodCard key={n.label} n={n} index={i} destination={destination} stay={staySearch} />
                 ))}
               </motion.div>
               <AnimatePresence>
@@ -415,9 +448,6 @@ export function HotelsPanel({
                   </motion.div>
                 )}
               </AnimatePresence>
-              <motion.p variants={{ hidden: { opacity: 0 }, show: { opacity: 1 } }} className="px-1 text-[11px] leading-snug text-ink-300">
-                Suggestions from Atlas — check availability and prices on Booking.com before you commit.
-              </motion.p>
             </motion.div>
           ) : canFetch ? (
             <motion.div
@@ -435,24 +465,6 @@ export function HotelsPanel({
                   Atlas picks the neighbourhoods that fit your itinerary and a few hotels in each, with Booking.com links
                   {dates ? ` prefilled for ${dates}` : ""}.
                 </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <AdultsStepper value={adults} onChange={setAdults} disabled={loading} />
-                <motion.button
-                  type="button"
-                  onClick={run}
-                  disabled={loading}
-                  whileHover={{ y: -2, scale: 1.02 }}
-                  whileTap={{ scale: 0.95 }}
-                  transition={spring}
-                  className="group/cta relative inline-flex h-9 items-center gap-2 overflow-hidden rounded-full bg-amber-600 px-4 text-[13px] font-semibold text-white shadow-[0_10px_24px_-12px_rgba(201,100,66,0.8)] hover:bg-amber-700"
-                >
-                  <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-white/25 transition-all duration-700 ease-out group-hover/cta:left-[120%]" aria-hidden />
-                  Find places to stay
-                  <motion.span aria-hidden className="inline-block" animate={reduce ? undefined : { x: [0, 3, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}>
-                    →
-                  </motion.span>
-                </motion.button>
               </div>
             </motion.div>
           ) : (

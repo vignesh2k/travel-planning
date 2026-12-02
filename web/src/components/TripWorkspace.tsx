@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { refine, saveTrip } from "@/lib/client-api";
+import type { StayResults } from "@/lib/hotels-api";
 import { placeDay } from "@/lib/place-day";
-import type { Alternative, ItineraryDay, Neighborhood, Place, TripPlanningState } from "@/lib/types";
+import type { Alternative, ItineraryDay, Neighborhood, Place, StaySearch, TripPlanningState } from "@/lib/types";
 
 import { AnimatedNumber } from "./AnimatedNumber";
 import { BudgetPanel } from "./BudgetPanel";
@@ -34,6 +35,7 @@ export interface WorkspaceTrip {
   isSaved: boolean;
   shareToken: string | null;
   neighborhoods: Neighborhood[];
+  staySearch?: StaySearch;
   planning?: TripPlanningState;
 }
 
@@ -93,7 +95,7 @@ export function TripWorkspace({
   const places = edited?.places ?? trip.places;
   const restaurants = edited?.restaurants ?? trip.restaurants;
 
-  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>(trip.neighborhoods);
+  const [{ neighborhoods, stay_search: staySearch }, setStays] = useState<StayResults>({ neighborhoods: trip.neighborhoods, stay_search: trip.staySearch });
   const [planning, setPlanning] = useState<TripPlanningState | undefined>(trip.planning);
   const [startDate, setStartDate] = useState<string | null>(trip.startDate);
   const [tab, setTab] = useState<Tab>("plan");
@@ -191,7 +193,7 @@ export function TripWorkspace({
       const before = new Map(itinerary.map((d) => [d.number, JSON.stringify(d)]));
       setFlashDays(new Set(document.itinerary.filter((d) => before.get(d.number) !== JSON.stringify(d)).map((d) => d.number)));
       setEdited({ itinerary: document.itinerary, places: document.places, restaurants: document.restaurants });
-      setNeighborhoods(document.neighborhoods);
+      setStays({ neighborhoods: document.neighborhoods, stay_search: document.stay_search });
       if (document.planning) setPlanning(document.planning);
       setToast({ text: summary, tone: "ok" });
     } catch (e) {
@@ -435,11 +437,12 @@ export function TripWorkspace({
       <HotelsPanel
         slug={trip.slug}
         destination={trip.destination}
-        days={expectedDays}
+        days={trip.days}
         startDate={startDate}
         neighborhoods={neighborhoods}
+        staySearch={staySearch}
         canEdit={canEdit}
-        onChange={setNeighborhoods}
+        onChange={setStays}
       />
     ),
     budget: <BudgetPanel slug={trip.slug} destination={trip.destination} itinerary={itinerary} canEdit={canEdit} />,

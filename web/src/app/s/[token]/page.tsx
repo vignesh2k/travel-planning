@@ -33,6 +33,7 @@ export default async function SharedTripPage({ params }: PageProps<"/s/[token]">
         isSaved: true,
         shareToken: null,
         neighborhoods: trip.document.neighborhoods,
+        staySearch: trip.document.stay_search,
         planning: trip.document.planning,
       }}
     />

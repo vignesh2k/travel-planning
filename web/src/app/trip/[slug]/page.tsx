@@ -35,6 +35,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         isSaved: trip.is_saved,
         shareToken: trip.share_token,
         neighborhoods: trip.document.neighborhoods,
+        staySearch: trip.document.stay_search,
         planning: trip.document.planning,
       }}
     />

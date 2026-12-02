@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addDays, bookingUrl } from "./booking.ts";
+import { addDays } from "../lib/stay.ts";
+import { bookingUrl } from "./booking.ts";
 
 const params = (url: string) => new URL(url).searchParams;
 
@@ -23,6 +24,12 @@ test("bookingUrl omits dates when there is no (valid) start date", () => {
     assert.equal(p.get("checkin"), null);
     assert.equal(p.get("checkout"), null);
   }
+});
+
+test("bookingUrl prefills all requested rooms", () => {
+  const p = params(bookingUrl("Hotel Tivoli Oriente", "Lisbon", "2027-03-10", 4, 4, 2));
+  assert.equal(p.get("group_adults"), "4");
+  assert.equal(p.get("no_rooms"), "2");
 });
 
 test("bookingUrl doesn't repeat the city and clamps adults", () => {

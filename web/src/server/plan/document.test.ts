@@ -50,6 +50,16 @@ test("carryOver keeps neighborhoods and planning from the previous document", ()
   assert.equal(next.itinerary.length, 1);
 });
 
+test("stay search settings survive storage and itinerary edits alongside nightly rates", () => {
+  const staySearch = { adults: 4, rooms: 2, budget: "mid", start_date: "2027-03-10", nights: 4 };
+  const neighborhoods = [{ label: "Chiado", description: "Central", hotels: [{ name: "Hotel", description: "Quiet", booking_url: "", nightly_gbp: 120 }] }];
+  const prev = normalizeDocument({ neighborhoods, stay_search: staySearch });
+  const next = carryOver(prev, buildDocument({ days: DAYS, places: [], restaurants: [] }));
+  assert.deepEqual(next.stay_search, staySearch);
+  assert.deepEqual(next.neighborhoods, neighborhoods);
+  assert.equal(normalizeDocument({ neighborhoods }).stay_search, undefined);
+});
+
 test("itineraryFromMarkdown handles inline '**Morning:** text' and CRLF line endings", () => {
   const md = "### Day 1: Alfama\r\n**Morning:** Tram 28 to Graça\r\n- Miradouro da Senhora do Monte\r\n**Evening:**\r\n- Fado at Tasca do Chico\r\n";
   assert.deepEqual(itineraryFromMarkdown(md), [
