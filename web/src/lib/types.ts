@@ -157,3 +157,13 @@ export interface PublicTrip {
   document: TripDocument;
   created_at: string;
 }
+
+/** Events streamed from POST /api/trips as NDJSON (one per line). */
+export type PlanEvent =
+  | { type: "trip"; slug: string; destination: string; days: number; start_date: string | null }
+  | { type: "status"; message: string }
+  | { type: "day"; day: ItineraryDay }
+  | { type: "place"; place: Place }
+  | { type: "restaurants"; rows: string[][] }
+  | { type: "done"; slug: string }
+  | { type: "error"; message: string };
