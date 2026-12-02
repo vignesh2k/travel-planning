@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
-import { NotFound } from "@/components/v2/NotFound";
-import { TripWorkspace } from "@/components/v2/TripWorkspace";
+import { NotFound } from "@/components/NotFound";
+import { TripWorkspace } from "@/components/TripWorkspace";
 import { getPublicTrip } from "@/server/trips";
 
 export async function generateMetadata({ params }: PageProps<"/s/[token]">): Promise<Metadata> {

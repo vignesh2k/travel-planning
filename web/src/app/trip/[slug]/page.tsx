@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { NotFound } from "@/components/v2/NotFound";
-import { TripWorkspace } from "@/components/v2/TripWorkspace";
+import { NotFound } from "@/components/NotFound";
+import { TripWorkspace } from "@/components/TripWorkspace";
 import { requireUser } from "@/server/auth";
 import { getTrip } from "@/server/trips";
 

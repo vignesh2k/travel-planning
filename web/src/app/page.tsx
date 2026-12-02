@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { HomeClient } from "@/components/v2/HomeClient";
-import { NotFound } from "@/components/v2/NotFound";
+import { HomeClient } from "@/components/HomeClient";
+import { NotFound } from "@/components/NotFound";
 import { requireUser } from "@/server/auth";
 import { listTrips } from "@/server/trips";
 

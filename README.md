@@ -10,21 +10,17 @@ with prefilled Booking links, and a map you can click through.
 ## Architecture
 
 ```
-atlas.viggy.dev (Vercel) ──▶ api.atlas.viggy.dev (Cloud Run)
-        │                              │
-   Next.js + MapLibre               FastAPI
-   Supabase Auth                    OpenRouter, Google Maps, fpdf2
-        │                              │
-        └──────── Supabase Postgres ───┘
-                  (trips, messages,
-                   allowed_emails)
+atlas.viggy.dev (Vercel, Next.js 16)
+   ├── UI: React 19, MapLibre, motion
+   ├── API routes: /api/trips…  ──▶ OpenRouter (Meta Muse Spark + Ember, web search)
+   │                            ──▶ Google Geocoding / Photon (OSM)
+   └── Supabase: Google OAuth + Postgres (trips, allowed_emails, user_profiles)
 ```
 
-- **`web/`** — Next.js 15+ frontend on Vercel. See [web/README.md](web/README.md).
-- **`api/`** — FastAPI backend on Cloud Run. See [api/README.md](api/README.md).
-- **`supabase/migrations/`** — initial Postgres schema with row-level security.
-- **`docs/superpowers/specs/`** — design specs (D1 visual language, user flow).
-- **`docs/superpowers/plans/`** — task-by-task implementation plans.
+- **`web/`** — the whole app. See [web/README.md](web/README.md).
+- **`api/`** — the retired FastAPI/Cloud Run backend, kept for reference until v2 is live.
+- **`supabase/migrations/`** — Postgres schema with row-level security.
+- **`docs/superpowers/`** — design specs and implementation plans.
 
 ## Access
 
@@ -37,16 +33,6 @@ insert into public.allowed_emails(email) values ('friend@example.com');
 
 ## Local dev
 
-Backend:
-```bash
-cd api
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-cp .env.example .env  # fill in keys
-uvicorn api.main:app --reload --port 8080
-```
-
-Frontend:
 ```bash
 cd web
 npm install
@@ -56,8 +42,7 @@ npm run dev  # http://localhost:3000
 
 ## Deploy
 
-Backend → Cloud Run: `cd api && ./deploy.sh`
-Frontend → Vercel: pushes to `main` auto-deploy.
+Pushes to `main` auto-deploy on Vercel.
 
 ## History
 

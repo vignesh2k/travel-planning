@@ -2,8 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
-
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
@@ -26,7 +24,7 @@ const jetBrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "Atlas — your travel companion",
-  description: "Plan trips with AI. Map first. Offline-ready.",
+  description: "Describe a trip in a sentence. Atlas researches it live and maps it as it goes.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -53,7 +51,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body>
         {children}
-        <ServiceWorkerRegister />
       </body>
     </html>
   );

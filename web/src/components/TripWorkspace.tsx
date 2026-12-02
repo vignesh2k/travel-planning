@@ -1,263 +1,333 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { patchTripDocument, saveTrip } from "@/lib/api";
-import { getBrowserToken } from "@/lib/auth.browser";
-import { selectedPlaceNameForFocus } from "@/lib/map-focus";
-import type { Budget, Place, PublicTrip, TripDocument, TripFull } from "@/lib/types";
-import { isSheetTab, tabsForWorkspace, type WorkspaceTab } from "@/lib/workspace-tabs";
+import { refine, saveTrip } from "@/lib/client-api";
+import { placeDay } from "@/lib/place-day";
+import type { ItineraryDay, Place } from "@/lib/types";
 
-import { BrandMark } from "./BrandMark";
-import { Map } from "./Map";
-import { MobileWorkspaceNav } from "./MobileWorkspaceNav";
-import { MobileSheet } from "./MobileSheet";
-import { PdfExportMenu } from "./PdfExportMenu";
-import { RefineInput } from "./RefineInput";
-import { SaveTripButton } from "./SaveTripButton";
-import { ShareMenu } from "./ShareMenu";
-import { TripPanel } from "./TripPanel";
+import { DayCard, DaySkeleton } from "./DayCard";
+import { type MapPlace, PlaceMap } from "./PlaceMap";
+import { RefineBar } from "./RefineBar";
+import { ShareButton } from "./ShareButton";
+import { Sheet } from "./Sheet";
+import { StatusTicker } from "./StatusTicker";
 
-type WorkspaceTrip = TripFull | PublicTrip;
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(false);
-
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setIsMobile(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-
-  return isMobile;
+export interface WorkspaceTrip {
+  slug: string | null;
+  destination: string;
+  days: number;
+  startDate: string | null;
+  itinerary: ItineraryDay[];
+  places: Place[];
+  restaurants: string[][];
+  isOwner: boolean;
+  isSaved: boolean;
+  shareToken: string | null;
 }
 
-function isPrivateTrip(trip: WorkspaceTrip): trip is TripFull {
-  return "is_saved" in trip;
+export interface LiveState {
+  phase: "idle" | "streaming" | "done" | "error";
+  status: string;
+  error?: string;
+}
+
+function dayDate(start: string | null, n: number): string | null {
+  if (!start) return null;
+  const d = new Date(`${start}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setDate(d.getDate() + n - 1);
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+
+function useIsDesktop() {
+  const [desktop, setDesktop] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return desktop;
 }
 
 export function TripWorkspace({
   trip,
-  budget,
-  initialDay,
+  live,
   readOnly = false,
+  onRetry,
+  initialDay = null,
 }: {
   trip: WorkspaceTrip;
-  budget: Budget | null;
-  initialDay?: number;
+  live?: LiveState;
   readOnly?: boolean;
+  onRetry?: () => void;
+  initialDay?: number | null;
 }) {
-  return (
-    <TripWorkspaceContent
-      key={trip.slug}
-      trip={trip}
-      budget={budget}
-      initialDay={initialDay}
-      readOnly={readOnly}
-    />
+  const [edited, setEdited] = useState<Pick<WorkspaceTrip, "itinerary" | "places" | "restaurants"> | null>(null);
+  const itinerary = edited?.itinerary ?? trip.itinerary;
+  const places = edited?.places ?? trip.places;
+  const restaurants = edited?.restaurants ?? trip.restaurants;
+
+  const [activeDay, setActiveDay] = useState<number | null>(initialDay);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [hoverText, setHoverText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
+  const [saved, setSaved] = useState(trip.isSaved);
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const desktop = useIsDesktop();
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const streaming = live?.phase === "streaming";
+  const failed = live?.phase === "error";
+  const canEdit = !readOnly && trip.isOwner && !!trip.slug && !streaming;
+
+  const mapPlaces = useMemo<MapPlace[]>(
+    () =>
+      places
+        .filter((p): p is Place & { lat: number; lng: number } => p.lat != null && p.lng != null)
+        .map((p) => ({ ...p, dayNumber: placeDay(p, itinerary) })),
+    [places, itinerary],
   );
-}
 
-function TripWorkspaceContent({
-  trip,
-  budget,
-  initialDay,
-  readOnly,
-}: {
-  trip: WorkspaceTrip;
-  budget: Budget | null;
-  initialDay?: number;
-  readOnly: boolean;
-}) {
-  const [currentTrip, setCurrentTrip] = useState<WorkspaceTrip>(trip);
-  const [draftDocument, setDraftDocument] = useState<TripDocument>(trip.document);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [refinePrefill, setRefinePrefill] = useState("");
-  const [refinePrefillKey, setRefinePrefillKey] = useState(0);
-  const places = useMemo(() => draftDocument.places ?? [], [draftDocument.places]);
-  const [focusPlaces, setFocusPlaces] = useState<Place[] | null>(null);
-  const [selectedPlaceName, setSelectedPlaceName] = useState<string | null>(null);
-  const isMobile = useIsMobile();
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("Plan");
-  const visibleTabs = tabsForWorkspace({ readOnly, isMobile });
+  const padding = useMemo(
+    () => (desktop ? { top: 70, right: 70, bottom: 70, left: 70 } : { top: 60, right: 30, bottom: Math.max(sheetHeight, 120) + 20, left: 30 }),
+    [desktop, sheetHeight],
+  );
 
-  const focus = useCallback((next: Place[] | null) => {
-    setFocusPlaces(next);
-    setSelectedPlaceName(selectedPlaceNameForFocus(next));
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const focusDay = useCallback((n: number | null) => {
+    setActiveDay(n);
+    setSelected(null);
+    if (n != null) listRef.current?.querySelector(`[data-day="${n}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else listRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  const changeWorkspaceTab = useCallback((next: WorkspaceTab) => {
-    setWorkspaceTab(next);
-    if (next !== "Plan") focus(null);
-  }, [focus]);
+  const onPin = useCallback(
+    (name: string) => {
+      if (!name) return setSelected(null);
+      setSelected(name);
+      const p = mapPlaces.find((x) => x.name === name);
+      if (p?.dayNumber != null) {
+        setActiveDay(p.dayNumber);
+        listRef.current?.querySelector(`[data-day="${p.dayNumber}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    },
+    [mapPlaces],
+  );
 
-  const selectPlace = useCallback((place: Place) => {
-    setFocusPlaces([place]);
-    setWorkspaceTab("Plan");
-    setSelectedPlaceName(place.name);
-  }, []);
-
-  function updateDocument(document: TripDocument) {
-    setDraftDocument(document);
-    setHasUnsavedChanges(true);
-    setSaveError(null);
-  }
-
-  function updateTrip(nextTrip: TripFull) {
-    setCurrentTrip(nextTrip);
-    setDraftDocument(nextTrip.document);
-    setHasUnsavedChanges(false);
-    setSaveError(null);
-  }
-
-  const prefillRefine = useCallback((text: string) => {
-    setWorkspaceTab("Plan");
-    setRefinePrefill(text);
-    setRefinePrefillKey((key) => key + 1);
-  }, []);
-
-  async function save() {
-    if (readOnly || !isPrivateTrip(currentTrip)) return;
-    setSaving(true);
-    setSaveError(null);
+  const onRefine = async (instruction: string) => {
+    if (!trip.slug) return;
+    setBusy(true);
     try {
-      const token = await getBrowserToken();
-      if (!token) {
-        setSaveError("Not signed in");
-        return;
-      }
-
-      let nextTrip = currentTrip;
-      if (hasUnsavedChanges) {
-        nextTrip = await patchTripDocument(nextTrip.slug, draftDocument, token);
-      }
-      if (!nextTrip.is_saved) {
-        nextTrip = await saveTrip(nextTrip.slug, token);
-      }
-
-      setCurrentTrip(nextTrip);
-      setDraftDocument(nextTrip.document);
-      setHasUnsavedChanges(false);
-    } catch (error) {
-      console.error("save trip failed", error);
-      setSaveError("Could not save");
+      const { document, summary } = await refine(trip.slug, instruction);
+      setEdited({ itinerary: document.itinerary, places: document.places, restaurants: document.restaurants });
+      setToast({ text: summary, tone: "ok" });
+    } catch (e) {
+      setToast({ text: e instanceof Error ? e.message : "That edit failed", tone: "err" });
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
-  }
+  };
 
-  const dateLabel = currentTrip.start_date
-    ? new Date(`${currentTrip.start_date}T00:00:00`).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : "Dates open";
-  const saved = !isPrivateTrip(currentTrip) || currentTrip.is_saved;
-  const actions = !readOnly && isPrivateTrip(currentTrip) ? (
-    <>
-      <SaveTripButton
-        saved={saved}
-        hasUnsavedChanges={hasUnsavedChanges}
-        saving={saving}
-        error={saveError}
-        onSave={save}
-      />
-      {workspaceTab !== "Guide" && (
-        <PdfExportMenu
-          slug={currentTrip.slug}
-          destination={currentTrip.destination}
-          days={currentTrip.days}
-          prominent
-        />
-      )}
-      <ShareMenu slug={currentTrip.slug} initialToken={currentTrip.share_token} />
-    </>
-  ) : undefined;
-  const navMeta = readOnly ? (
-    <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-      Shared
-    </span>
-  ) : null;
+  const onSave = async () => {
+    if (!trip.slug) return;
+    setSaved(true);
+    try {
+      await saveTrip(trip.slug);
+      setToast({ text: "Saved to your logbook", tone: "ok" });
+    } catch {
+      setSaved(false);
+      setToast({ text: "Couldn't save — try again", tone: "err" });
+    }
+  };
 
-  const panel = (
-    <TripPanel
-      trip={currentTrip}
-      budget={budget}
-      readOnly={readOnly}
-      activeTab={workspaceTab}
-      isMobile={isMobile}
-      onTabChange={changeWorkspaceTab}
-      initialDay={initialDay}
-      selectedPlaceName={selectedPlaceName}
-      onFocusPlaces={focus}
-      onRefinePrefill={prefillRefine}
-      document={draftDocument}
-      onDocumentChange={updateDocument}
-    />
-  );
+  const expectedDays = Math.max(trip.days, itinerary.length);
+  const pendingDays = streaming ? Array.from({ length: Math.max(0, expectedDays - itinerary.length) }, (_, i) => itinerary.length + i + 1) : [];
 
-  return (
-    <div className="flex h-dvh min-h-[520px] flex-col bg-[var(--color-paper-cream)]">
-      <header className="relative z-30 grid min-h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-amber-700/10 bg-white/75 px-3 py-2 backdrop-blur-md sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-4">
-        <Link href="/" className="contents sm:inline-flex" aria-label="Atlas home">
-          <BrandMark />
-        </Link>
-        <div className="min-w-0 text-right sm:absolute sm:left-1/2 sm:top-1/2 sm:w-[min(560px,42vw)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:text-center">
-          <span className="block truncate text-sm font-semibold text-ink-900">
-            {currentTrip.destination}
-          </span>
-          <span className="hidden truncate text-[10px] font-medium uppercase tracking-wider text-ink-500 sm:block">
-            {currentTrip.days} days · {dateLabel}
-          </span>
+  const subtitle = [
+    `${expectedDays || "–"} day${expectedDays === 1 ? "" : "s"}`,
+    trip.startDate ? `from ${dayDate(trip.startDate, 1)}` : null,
+    mapPlaces.length ? `${mapPlaces.length} places` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const header = (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          {!readOnly && (
+            <Link href="/" className="mb-1 inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.18em] text-ink-300 hover:text-amber-700">
+              ← Atlas
+            </Link>
+          )}
+          <motion.h1 layoutId="trip-title" className="truncate font-serif text-[34px] leading-[1.05] text-ink-900 lg:text-[40px]">
+            {trip.destination || "Planning…"}
+          </motion.h1>
+          <p className="mt-1 text-[13px] text-ink-500">{subtitle}</p>
         </div>
-        <div className="col-span-2 flex min-w-0 items-center justify-end gap-1.5 overflow-x-auto pb-0.5 sm:col-span-1 sm:overflow-visible sm:pb-0">
-          {actions}
-          {navMeta}
-        </div>
-      </header>
-
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        <Map
-          places={places}
-          focusPlaces={focusPlaces}
-          selectedPlaceName={selectedPlaceName}
-          onPlaceClick={selectPlace}
-        />
-        <div
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(255,250,242,0.62),rgba(255,250,242,0.30)_32%,rgba(255,250,242,0.04))]"
-          aria-hidden
-        />
-        {!isMobile && (
-          <div className="absolute inset-y-4 left-4 z-20 hidden w-[min(390px,calc(100vw-2rem))] overflow-hidden rounded-[18px] border border-amber-700/10 bg-white/82 shadow-2xl backdrop-blur-md md:flex md:flex-col">
-            {panel}
-            {!readOnly && isPrivateTrip(currentTrip) && (
-              <div className="shrink-0 border-t border-amber-700/10 bg-white/72 p-2.5 backdrop-blur-md">
-                <RefineInput
-                  slug={currentTrip.slug}
-                  onUpdated={updateTrip}
-                  prefill={refinePrefill}
-                  prefillKey={refinePrefillKey}
-                />
-              </div>
-            )}
+        {canEdit && (
+          <div className="flex shrink-0 items-center gap-1.5 pt-5">
+            <ShareButton slug={trip.slug!} initialToken={trip.shareToken} />
+            <AnimatePresence initial={false}>
+              {!saved && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9, width: 0, paddingInline: 0 }}
+                  onClick={onSave}
+                  className="h-8 overflow-hidden whitespace-nowrap rounded-full bg-amber-600 px-3.5 text-[12.5px] font-semibold text-white shadow-sm hover:bg-amber-700"
+                >
+                  Save trip
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
         )}
-        {isMobile && isSheetTab(workspaceTab) && (
-          <MobileSheet>{panel}</MobileSheet>
+      </div>
+      {streaming && <StatusTicker message={live?.status ?? ""} />}
+      {itinerary.length > 0 && (
+        <LayoutGroup id="day-tabs">
+          <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" aria-label="Days">
+            {[null, ...itinerary.map((d) => d.number)].map((n) => {
+              const active = activeDay === n;
+              return (
+                <button
+                  key={n ?? "all"}
+                  type="button"
+                  onClick={() => focusDay(n)}
+                  className={`relative h-8 shrink-0 rounded-full px-3 text-[12.5px] font-medium transition-colors ${active ? "text-white" : "text-ink-500 hover:text-ink-900"}`}
+                >
+                  {active && <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full bg-ink-900" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+                  <span className="relative">{n == null ? "All days" : `Day ${n}`}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </LayoutGroup>
+      )}
+    </div>
+  );
+
+  const body = (
+    <div ref={listRef} className="space-y-3 pb-6">
+      {failed && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-card border border-rose-500/30 bg-rose-500/5 p-4 text-[14px] text-ink-700">
+          <p className="font-medium text-rose-500">The plan stopped early.</p>
+          <p className="mt-1">{live?.error}</p>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="mt-3 rounded-full bg-ink-900 px-4 py-1.5 text-[13px] font-medium text-white">
+              Try again
+            </button>
+          )}
+        </motion.div>
+      )}
+      {!streaming && !failed && itinerary.length === 0 && (
+        <div className="rounded-card border border-ink-900/10 bg-white/60 p-5 text-[14px] text-ink-500">
+          This plan didn&apos;t finish generating.{" "}
+          <Link href="/" className="font-medium text-amber-700 underline underline-offset-2">
+            Start a new one
+          </Link>
+          .
+        </div>
+      )}
+      <AnimatePresence initial={false}>
+        {itinerary.map((d) => (
+          <div key={`day-${d.number}`} data-day={d.number} className="scroll-mt-3">
+            <DayCard
+              day={d}
+              date={dayDate(trip.startDate, d.number)}
+              active={activeDay === d.number}
+              onSelect={() => setActiveDay((cur) => (cur === d.number ? null : d.number))}
+              onHoverText={setHoverText}
+            />
+          </div>
+        ))}
+        {pendingDays.map((n) => (
+          <DaySkeleton key={`skeleton-${n}`} number={n} />
+        ))}
+      </AnimatePresence>
+      {restaurants.length > 0 && (
+        <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-card border border-ink-900/8 bg-white/70 p-4">
+          <h3 className="mb-2 font-serif text-[22px] text-ink-900">Where to eat</h3>
+          <ul className="divide-y divide-ink-900/6">
+            {restaurants.map(([name, area, mustTry], i) => (
+              <li key={`${name}-${i}`} className="flex items-baseline justify-between gap-3 py-2 text-[13.5px]">
+                <span className="min-w-0">
+                  <span className="font-medium text-ink-900">{name}</span>
+                  {mustTry && <span className="text-ink-500"> — {mustTry}</span>}
+                </span>
+                {area && <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-300">{area}</span>}
+              </li>
+            ))}
+          </ul>
+        </motion.section>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-cream-50 lg:grid lg:grid-cols-[minmax(400px,460px)_1fr]">
+      {desktop ? (
+        <aside className="relative z-10 flex h-full min-h-0 flex-col border-r border-ink-900/8 bg-cream-50">
+          <div className="border-b border-ink-900/6 px-6 pb-3 pt-6">{header}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">{body}</div>
+          {canEdit && <div className="border-t border-ink-900/6 bg-cream-50/90 p-4 backdrop-blur">{<RefineBar onSubmit={onRefine} busy={busy} />}</div>}
+        </aside>
+      ) : (
+        <Sheet header={header} onHeightChange={setSheetHeight}>
+          {body}
+        </Sheet>
+      )}
+
+      <main className="absolute inset-0 lg:relative">
+        <PlaceMap places={mapPlaces} activeDay={activeDay} selected={selected} hoverText={hoverText} padding={padding} onSelect={onPin} />
+        {streaming && mapPlaces.length === 0 && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="rounded-full bg-white/90 px-4 py-2 text-[13px] text-ink-500 shadow-lg backdrop-blur"
+            >
+              Finding places…
+            </motion.div>
+          </div>
         )}
-        {isMobile && (
-          <MobileWorkspaceNav
-            tabs={visibleTabs}
-            active={workspaceTab}
-            onChange={changeWorkspaceTab}
-          />
-        )}
+      </main>
+
+      {!desktop && canEdit && (
+        <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-cream-50 via-cream-50/95 to-transparent px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-6">
+          <RefineBar onSubmit={onRefine} busy={busy} />
+        </div>
+      )}
+
+      <div className="pointer-events-none fixed inset-x-0 top-4 z-40 flex justify-center px-4">
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast.text}
+              initial={{ opacity: 0, y: -12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ type: "spring", stiffness: 380, damping: 30 }}
+              role="status"
+              className={`max-w-[440px] rounded-full px-4 py-2 text-[13px] shadow-xl ${toast.tone === "ok" ? "bg-ink-900 text-white" : "bg-rose-500 text-white"}`}
+            >
+              {toast.text}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );
