@@ -74,7 +74,10 @@ export function parseModelLine(line: string): ModelLine | null {
       const name = str(obj.name);
       if (!name) return null;
       const category = CATEGORY_ALIASES[str(obj.category).toLowerCase()] ?? "logistics";
-      return { kind: "place", place: { name, category, description: str(obj.description), lat: null, lng: null } };
+      const place: Place = { name, category, description: str(obj.description), lat: null, lng: null };
+      const day = Number(obj.day);
+      if (Number.isInteger(day) && day > 0) place.day = day;
+      return { kind: "place", place };
     }
     case "restaurant": {
       const name = str(obj.name);

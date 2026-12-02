@@ -18,7 +18,7 @@ function compact(doc: TripDocument): string {
       title: d.title,
       ...Object.fromEntries(d.bullets.map((b) => [b.time.toLowerCase(), b.items])),
     })),
-    places: doc.places.map(({ name, category, description }) => ({ name, category, description })),
+    places: doc.places.map(({ name, category, description, day }) => ({ name, category, description, day })),
     restaurants: doc.restaurants.map(([name, area, must_try]) => ({ name, area, must_try })),
   });
 }

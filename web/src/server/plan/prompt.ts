@@ -37,6 +37,6 @@ export const REFINE_SYSTEM = `You are Atlas, a travel planner editing an existin
 Reply with one JSON object only:
 {"summary": "<one sentence describing what you changed>",
  "days": [{"number":1,"title":"…","morning":["…"],"afternoon":["…"],"evening":["…"]}],
- "places": [{"name":"<Place, City, Country>","category":"neighbourhood|restaurant|photography_spot|logistics","description":"…"}],
+ "places": [{"day":N,"name":"<Place, City, Country>","category":"neighbourhood|restaurant|photography_spot|logistics","description":"…"}],
  "restaurants": [{"name":"…","area":"…","must_try":"…"}]}
 Return the complete itinerary (every day), at most 14 places. Real, specific, named places only. Plain text in strings: no links or citations.`;

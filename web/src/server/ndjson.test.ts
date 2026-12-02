@@ -27,7 +27,7 @@ test("parseModelLine coerces invented place categories", () => {
   const out = parseModelLine('{"kind":"place","name":"X","category":"hiking","description":"d","day":1}');
   assert.deepEqual(out, {
     kind: "place",
-    place: { name: "X", category: "photography_spot", description: "d", lat: null, lng: null },
+    place: { name: "X", category: "photography_spot", description: "d", lat: null, lng: null, day: 1 },
   });
   const cafe = parseModelLine('{"kind":"place","name":"C","category":"cafe","description":""}');
   assert.equal(cafe?.kind === "place" && cafe.place.category, "restaurant");
@@ -79,4 +79,9 @@ test("parseModelLine accepts the flat day format", () => {
 
 test("parseModelLine rejects a flat day with no items at all", () => {
   assert.equal(parseModelLine('{"kind":"day","number":1,"title":"A","morning":[]}'), null);
+});
+
+test("parseModelLine keeps the place's day number when given", () => {
+  const out = parseModelLine('{"kind":"place","day":3,"name":"X","category":"restaurant","description":""}');
+  assert.equal(out?.kind === "place" && out.place.day, 3);
 });

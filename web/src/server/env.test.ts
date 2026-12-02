@@ -10,7 +10,8 @@ const FULL = {
 };
 
 test("readServerEnv names the missing key", () => {
-  const { OPENROUTER_API_KEY: _, ...rest } = FULL;
+  const rest: Record<string, string> = { ...FULL };
+  delete rest.OPENROUTER_API_KEY;
   assert.throws(() => readServerEnv(rest), /OPENROUTER_API_KEY/);
 });
 

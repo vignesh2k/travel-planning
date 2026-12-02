@@ -6,6 +6,8 @@ export interface Place {
   description: string;
   lat: number | null;
   lng: number | null;
+  /** Itinerary day this place belongs to (v2 plans; absent on older trips). */
+  day?: number;
 }
 
 export interface Hotel {
