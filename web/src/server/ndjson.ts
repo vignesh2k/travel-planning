@@ -81,7 +81,11 @@ export function parseModelLine(line: string): ModelLine | null {
     }
     case "restaurant": {
       const name = str(obj.name);
-      return name ? { kind: "restaurant", row: [name, str(obj.area), str(obj.must_try)] } : null;
+      if (!name) return null;
+      const row = [name, str(obj.area), str(obj.must_try)];
+      const why = str(obj.why);
+      if (why) row.push(why);
+      return { kind: "restaurant", row };
     }
     case "day": {
       const number = Number(obj.number);

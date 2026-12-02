@@ -24,3 +24,12 @@ export function centroid(points: { lat: number | null; lng: number | null }[]): 
 export function draftSweepCutoff(now: Date = new Date()): string {
   return new Date(now.getTime() - 6 * 60_000).toISOString();
 }
+
+/** Replace restaurant `from` with `to` (stored as name/area/must-try), removing any other copy of `to`. */
+export function swapRestaurant(rows: string[][], from: string, to: string[]): string[][] | null {
+  const key = (s: string) => s.trim().toLowerCase();
+  const idx = rows.findIndex((r) => key(r[0] ?? "") === key(from));
+  if (idx === -1) return null;
+  const next = to.slice(0, 3);
+  return rows.flatMap((r, i) => (i === idx ? [next] : key(r[0] ?? "") === key(next[0]) ? [] : [r]));
+}

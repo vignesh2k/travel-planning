@@ -1,13 +1,12 @@
-import type { PlanEvent, ShareOut, TripDocument } from "./types";
+import type { AltEvent, PlanEvent, ShareOut, TripDocument } from "./types";
 
 async function fail(res: Response): Promise<never> {
   const data = (await res.json().catch(() => null)) as { error?: string } | null;
   throw new Error(data?.error ?? `Request failed (${res.status})`);
 }
 
-/** POST /api/trips and yield each NDJSON event as it arrives. */
-export async function* streamPlan(body: { text: string; start_date?: string }, signal: AbortSignal): AsyncGenerator<PlanEvent> {
-  const res = await fetch("/api/trips", {
+async function* ndjson<T>(url: string, body: unknown, signal: AbortSignal): AsyncGenerator<T> {
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -22,9 +21,28 @@ export async function* streamPlan(body: { text: string; start_date?: string }, s
     buffer += value;
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
-    for (const line of lines) if (line.trim()) yield JSON.parse(line) as PlanEvent;
+    for (const line of lines) if (line.trim()) yield JSON.parse(line) as T;
   }
-  if (buffer.trim()) yield JSON.parse(buffer) as PlanEvent;
+  if (buffer.trim()) yield JSON.parse(buffer) as T;
+}
+
+/** POST /api/trips and yield each NDJSON event as it arrives. */
+export function streamPlan(body: { text: string; start_date?: string }, signal: AbortSignal): AsyncGenerator<PlanEvent> {
+  return ndjson<PlanEvent>("/api/trips", body, signal);
+}
+
+export function streamAlternatives(slug: string, name: string, signal: AbortSignal): AsyncGenerator<AltEvent> {
+  return ndjson<AltEvent>(`/api/trips/${slug}/alternatives`, { name }, signal);
+}
+
+export async function swapRestaurant(slug: string, from: string, to: string[]): Promise<string[][]> {
+  const res = await fetch(`/api/trips/${slug}/restaurants`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to }),
+  });
+  if (!res.ok) await fail(res);
+  return (await res.json()).restaurants;
 }
 
 export async function refine(slug: string, instruction: string, signal?: AbortSignal): Promise<{ document: TripDocument; summary: string }> {

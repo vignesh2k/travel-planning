@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -15,6 +15,35 @@ function coord(lat: number | null, lng: number | null) {
 function when(t: TripSummary) {
   const d = new Date(t.start_date ? `${t.start_date}T12:00:00` : t.created_at);
   return d.toLocaleDateString(undefined, { month: "short", year: "numeric", ...(t.start_date ? { day: "numeric" } : {}) });
+}
+
+/** Card that tilts toward the cursor with a soft glare. */
+function TiltCard({ children }: { children: React.ReactNode }) {
+  const reduce = useReducedMotion();
+  const mx = useMotionValue(0.5);
+  const my = useMotionValue(0.5);
+  const rx = useSpring(useTransform(my, [0, 1], [7, -7]), { stiffness: 250, damping: 20 });
+  const ry = useSpring(useTransform(mx, [0, 1], [-9, 9]), { stiffness: 250, damping: 20 });
+  const glare = useTransform([mx, my] as never, ([x, y]: number[]) => `radial-gradient(circle at ${x * 100}% ${y * 100}%, rgba(255,255,255,0.65), transparent 55%)`);
+  if (reduce) return <>{children}</>;
+  return (
+    <motion.div
+      style={{ rotateX: rx, rotateY: ry, transformPerspective: 700 }}
+      onPointerMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        mx.set((e.clientX - r.left) / r.width);
+        my.set((e.clientY - r.top) / r.height);
+      }}
+      onPointerLeave={() => {
+        mx.set(0.5);
+        my.set(0.5);
+      }}
+      className="relative"
+    >
+      {children}
+      <motion.span className="pointer-events-none absolute inset-0 rounded-card opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: glare }} />
+    </motion.div>
+  );
 }
 
 export function Logbook({ trips: initial }: { trips: TripSummary[] }) {
@@ -52,13 +81,14 @@ export function Logbook({ trips: initial }: { trips: TripSummary[] }) {
             <motion.li
               key={t.slug}
               layout
-              variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0 } }}
+              variants={{ hidden: { opacity: 0, y: 24, scale: 0.94 }, show: { opacity: 1, y: 0, scale: 1, transition: { type: "spring", stiffness: 260, damping: 22 } } }}
               exit={{ opacity: 0, scale: 0.95 }}
               className="group relative"
             >
+              <TiltCard>
               <Link
                 href={`/trip/${t.slug}`}
-                className="block rounded-card border border-ink-900/8 bg-white/70 p-4 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-ink-900/15 hover:shadow-[0_14px_30px_-18px_rgba(31,26,20,0.4)]"
+                className="block rounded-card border border-ink-900/8 bg-white/70 p-4 transition-[transform,box-shadow,border-color] duration-200 hover:border-ink-900/15 hover:shadow-[0_14px_30px_-18px_rgba(31,26,20,0.4)]"
               >
                 <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-ink-300">{coord(t.centroid_lat, t.centroid_lng) ?? "—"}</p>
                 <h3 className="mt-1 truncate pr-8 font-serif text-[26px] leading-tight text-ink-900">{t.destination.split(",")[0]}</h3>
@@ -66,6 +96,7 @@ export function Logbook({ trips: initial }: { trips: TripSummary[] }) {
                   {t.days} day{t.days === 1 ? "" : "s"} · {when(t)}
                 </p>
               </Link>
+              </TiltCard>
               <button
                 type="button"
                 onClick={() => (confirming === t.slug ? remove(t.slug) : setConfirming(t.slug))}

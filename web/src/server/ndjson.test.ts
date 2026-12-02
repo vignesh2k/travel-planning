@@ -85,3 +85,9 @@ test("parseModelLine keeps the place's day number when given", () => {
   const out = parseModelLine('{"kind":"place","day":3,"name":"X","category":"restaurant","description":""}');
   assert.equal(out?.kind === "place" && out.place.day, 3);
 });
+
+test("parseModelLine keeps a restaurant's 'why' as a fourth column when present", () => {
+  assert.deepEqual(parseModelLine('{"kind":"restaurant","name":"Ao 26","area":"Chiado","must_try":"Tofu","why":"Cheaper, same street"}'), {
+    kind: "restaurant", row: ["Ao 26", "Chiado", "Tofu", "Cheaper, same street"],
+  });
+});

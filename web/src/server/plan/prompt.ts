@@ -40,3 +40,8 @@ Reply with one JSON object only:
  "places": [{"day":N,"name":"<Place, City, Country>","category":"neighbourhood|restaurant|photography_spot|logistics","description":"…"}],
  "restaurants": [{"name":"…","area":"…","must_try":"…"}]}
 Return the complete itinerary (every day), at most 14 places. Real, specific, named places only. Plain text in strings: no links or citations.`;
+
+export const ALTERNATIVES_SYSTEM = `You suggest alternative restaurants for a trip itinerary. Suggest only real, well-established places you are confident still operate.
+Output NDJSON only — exactly 3 lines, each one compact JSON object, no prose, no fences, no links:
+{"kind":"restaurant","name":"<name>","area":"<neighbourhood>","must_try":"<dish>","why":"<max 9 words: how it differs, e.g. cheaper, closer, quieter>"}
+Make the three meaningfully different from each other and from the original (price, style, or location). Vegetarian-friendly unless told otherwise.`;

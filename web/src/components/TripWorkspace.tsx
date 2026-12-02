@@ -6,11 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { refine, saveTrip } from "@/lib/client-api";
 import { placeDay } from "@/lib/place-day";
-import type { ItineraryDay, Place } from "@/lib/types";
+import type { Alternative, ItineraryDay, Place } from "@/lib/types";
 
+import { AnimatedNumber } from "./AnimatedNumber";
 import { DayCard, DaySkeleton } from "./DayCard";
-import { type MapPlace, PlaceMap } from "./PlaceMap";
+import { type GhostPin, type MapPlace, PlaceMap } from "./PlaceMap";
 import { RefineBar } from "./RefineBar";
+import { Restaurants } from "./Restaurants";
 import { ShareButton } from "./ShareButton";
 import { Sheet } from "./Sheet";
 import { StatusTicker } from "./StatusTicker";
@@ -79,6 +81,8 @@ export function TripWorkspace({
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   const [saved, setSaved] = useState(trip.isSaved);
   const [sheetHeight, setSheetHeight] = useState(0);
+  const [flashDays, setFlashDays] = useState<Set<number>>(new Set());
+  const [ghosts, setGhosts] = useState<GhostPin[]>([]);
   const desktop = useIsDesktop();
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -100,6 +104,24 @@ export function TripWorkspace({
     () => (desktop ? { top: 70, right: 70, bottom: 70, left: 70 } : { top: 60, right: 30, bottom: Math.max(sheetHeight, 120) + 20, left: 30 }),
     [desktop, sheetHeight],
   );
+
+  useEffect(() => {
+    if (!flashDays.size) return;
+    const t = setTimeout(() => setFlashDays(new Set()), 1800);
+    return () => clearTimeout(t);
+  }, [flashDays]);
+
+  const onGhosts = useCallback(
+    (alts: Alternative[]) =>
+      setGhosts(alts.flatMap((a) => (a.lat != null && a.lng != null ? [{ name: a.name, lat: a.lat, lng: a.lng, label: a.name }] : []))),
+    [],
+  );
+
+  const placesByDay = useMemo(() => {
+    const m = new Map<number, Place[]>();
+    for (const p of mapPlaces) if (p.dayNumber != null) m.set(p.dayNumber, [...(m.get(p.dayNumber) ?? []), p]);
+    return m;
+  }, [mapPlaces]);
 
   useEffect(() => {
     if (!toast) return;
@@ -132,6 +154,8 @@ export function TripWorkspace({
     setBusy(true);
     try {
       const { document, summary } = await refine(trip.slug, instruction);
+      const before = new Map(itinerary.map((d) => [d.number, JSON.stringify(d)]));
+      setFlashDays(new Set(document.itinerary.filter((d) => before.get(d.number) !== JSON.stringify(d)).map((d) => d.number)));
       setEdited({ itinerary: document.itinerary, places: document.places, restaurants: document.restaurants });
       setToast({ text: summary, tone: "ok" });
     } catch (e) {
@@ -157,14 +181,20 @@ export function TripWorkspace({
   const pendingDays = streaming ? Array.from({ length: Math.max(0, expectedDays - itinerary.length) }, (_, i) => itinerary.length + i + 1) : [];
 
   const region = trip.destination.split(",").slice(1).join(",").trim();
-  const subtitle = [
-    region || null,
-    `${expectedDays || "–"} day${expectedDays === 1 ? "" : "s"}`,
-    trip.startDate ? `from ${dayDate(trip.startDate, 1)}` : null,
-    mapPlaces.length ? `${mapPlaces.length} places` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const subtitle = (
+    <>
+      {[region || null, `${expectedDays || "–"} day${expectedDays === 1 ? "" : "s"}`, trip.startDate ? `from ${dayDate(trip.startDate, 1)}` : null]
+        .filter(Boolean)
+        .join(" · ")}
+      {mapPlaces.length > 0 && (
+        <>
+          {" · "}
+          <AnimatedNumber value={mapPlaces.length} /> places
+        </>
+      )}
+    </>
+  );
+  const progress = streaming ? Math.min(1, (itinerary.length + (mapPlaces.length ? 0.5 : 0)) / Math.max(1, expectedDays + 0.5)) : 1;
 
   const header = (
     <div className="space-y-3">
@@ -200,7 +230,21 @@ export function TripWorkspace({
           </div>
         )}
       </div>
-      {streaming && <StatusTicker message={live?.status ?? ""} />}
+      <AnimatePresence>
+        {streaming && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-2">
+            <StatusTicker message={live?.status ?? ""} />
+            <div className="h-1 overflow-hidden rounded-full bg-ink-900/6">
+              <motion.div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-amber-600"
+                initial={{ width: "4%" }}
+                animate={{ width: `${Math.max(4, progress * 100)}%` }}
+                transition={{ type: "spring", stiffness: 60, damping: 18 }}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {itinerary.length > 0 && (
         <LayoutGroup id="day-tabs">
           <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" aria-label="Days">
@@ -225,7 +269,7 @@ export function TripWorkspace({
   );
 
   const body = (
-    <div ref={listRef} className="space-y-3 pb-6">
+    <div ref={listRef} className={`space-y-3 pb-6 [perspective:1200px] ${busy ? "atlas-breathe" : ""}`}>
       {failed && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-card border border-rose-500/30 bg-rose-500/5 p-4 text-[14px] text-ink-700">
           <p className="font-medium text-rose-500">The plan stopped early.</p>
@@ -253,8 +297,12 @@ export function TripWorkspace({
               day={d}
               date={dayDate(trip.startDate, d.number)}
               active={activeDay === d.number}
+              flash={flashDays.has(d.number)}
+              places={placesByDay.get(d.number) ?? []}
+              destination={trip.destination}
               onSelect={() => setActiveDay((cur) => (cur === d.number ? null : d.number))}
               onHoverText={setHoverText}
+              onPlace={onPin}
             />
           </div>
         ))}
@@ -263,20 +311,16 @@ export function TripWorkspace({
         ))}
       </AnimatePresence>
       {restaurants.length > 0 && (
-        <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-card border border-ink-900/8 bg-white/70 p-4">
-          <h3 className="mb-2 font-serif text-[22px] text-ink-900">Where to eat</h3>
-          <ul className="divide-y divide-ink-900/6">
-            {restaurants.map(([name, area, mustTry], i) => (
-              <li key={`${name}-${i}`} className="flex items-baseline justify-between gap-3 py-2 text-[13.5px]">
-                <span className="min-w-0">
-                  <span className="font-medium text-ink-900">{name}</span>
-                  {mustTry && <span className="text-ink-500"> — {mustTry}</span>}
-                </span>
-                {area && <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-300">{area}</span>}
-              </li>
-            ))}
-          </ul>
-        </motion.section>
+        <Restaurants
+          rows={restaurants}
+          destination={trip.destination}
+          slug={trip.slug}
+          canEdit={canEdit}
+          canExplore={!readOnly && !!trip.slug && !streaming}
+          onRowsChange={(rows) => setEdited({ itinerary, places, restaurants: rows })}
+          onGhosts={onGhosts}
+          onToast={(text, tone) => setToast({ text, tone })}
+        />
       )}
       {unpinned.length > 0 && !streaming && (
         <section className="rounded-card border border-dashed border-ink-900/10 p-4">
@@ -296,11 +340,16 @@ export function TripWorkspace({
   return (
     <div className="fixed inset-0 overflow-hidden bg-cream-50 lg:grid lg:grid-cols-[minmax(400px,460px)_1fr]">
       {desktop ? (
-        <aside className="relative z-10 flex h-full min-h-0 flex-col border-r border-ink-900/8 bg-cream-50">
+        <motion.aside
+          initial={{ x: -40, opacity: 0 }}
+          animate={{ x: 0, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 220, damping: 28 }}
+          className="relative z-10 flex h-full min-h-0 flex-col border-r border-ink-900/8 bg-cream-50 shadow-[12px_0_40px_-30px_rgba(31,26,20,0.5)]"
+        >
           <div className="border-b border-ink-900/6 px-6 pb-3 pt-6">{header}</div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">{body}</div>
           {canEdit && <div className="border-t border-ink-900/6 bg-cream-50/90 p-4 backdrop-blur">{<RefineBar onSubmit={onRefine} busy={busy} />}</div>}
-        </aside>
+        </motion.aside>
       ) : (
         <Sheet header={header} onHeightChange={setSheetHeight}>
           {body}
@@ -308,15 +357,28 @@ export function TripWorkspace({
       )}
 
       <main className="absolute inset-0 lg:relative">
-        <PlaceMap places={mapPlaces} activeDay={activeDay} selected={selected} hoverText={hoverText} padding={padding} onSelect={onPin} />
+        <PlaceMap
+          places={mapPlaces}
+          ghosts={ghosts}
+          destination={trip.destination}
+          activeDay={activeDay}
+          selected={selected}
+          hoverText={hoverText}
+          padding={padding}
+          spinning={streaming && mapPlaces.length === 0}
+          onSelect={onPin}
+        />
         {streaming && mapPlaces.length === 0 && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-full bg-white/90 px-4 py-2 text-[13px] text-ink-500 shadow-lg backdrop-blur"
+              className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-[13px] text-ink-500 shadow-lg backdrop-blur"
             >
-              Finding places…
+              <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 2.4, ease: "linear" }} aria-hidden>
+                🧭
+              </motion.span>
+              Scouting {trip.destination.split(",")[0] || "the map"}…
             </motion.div>
           </div>
         )}

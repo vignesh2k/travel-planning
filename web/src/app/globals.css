@@ -298,3 +298,90 @@ button:active:not(:disabled) {
   .atlas-shimmer, .atlas-pin-dot { animation: none !important; }
   .atlas-pin-dot { transition: none; }
 }
+
+/* ── v2.1: more motion ────────────────────────────────────────────────── */
+.atlas-pin { position: relative; }
+.atlas-pin-ring {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 30px;
+  height: 12px;
+  margin-left: -15px;
+  border-radius: 50%;
+  border: 2px solid #c96442;
+  opacity: 0;
+  animation: atlas-ring 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  pointer-events: none;
+}
+@keyframes atlas-ring {
+  0% { transform: scale(0.2); opacity: 0.9; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+.atlas-pin-dot.is-leaving { transform: scale(0) translateY(10px) !important; opacity: 0; }
+
+.atlas-ghost { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.atlas-ghost-dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #1f1a14;
+  color: white;
+  font: 600 12px/1 var(--font-mono);
+  box-shadow: 0 0 0 0 rgba(201,100,66,0.6);
+  animation: atlas-ghost-in 600ms cubic-bezier(0.34, 1.56, 0.64, 1) both, atlas-ghost-pulse 1.8s ease-out 600ms infinite;
+}
+.atlas-ghost-label {
+  margin-top: 4px;
+  max-width: 140px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.95);
+  color: #1f1a14;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 10px -4px rgba(31,26,20,0.35);
+  animation: atlas-ghost-in 500ms 150ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes atlas-ghost-in {
+  from { transform: translateY(-20px) scale(0.3); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes atlas-ghost-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(201,100,66,0.55); }
+  100% { box-shadow: 0 0 0 16px rgba(201,100,66,0); }
+}
+
+.atlas-popup .maplibregl-popup-content { animation: atlas-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both; transform-origin: 50% 100%; }
+@keyframes atlas-pop { from { transform: scale(0.85) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+.atlas-popup-links { display: flex; gap: 10px; margin-top: 8px; }
+.atlas-popup-links a { font-size: 12px; font-weight: 600; color: #c96442; text-decoration: none; }
+.atlas-popup-links a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Edited-day highlight sweep. */
+.atlas-flash {
+  background: linear-gradient(100deg, transparent 0%, rgba(224,133,102,0.28) 45%, rgba(224,133,102,0.12) 60%, transparent 100%);
+  background-size: 250% 100%;
+  animation: atlas-flash 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes atlas-flash {
+  0% { background-position: 120% 0; opacity: 1; }
+  80% { opacity: 1; }
+  100% { background-position: -60% 0; opacity: 0; }
+}
+.atlas-swap-glow { animation: atlas-swap 1.2s ease-out both; }
+@keyframes atlas-swap { 0% { box-shadow: 0 0 0 0 rgba(58,138,90,0.5); } 100% { box-shadow: 0 0 0 14px rgba(58,138,90,0); } }
+
+/* Breathing while an edit is being applied. */
+.atlas-breathe { animation: atlas-breathe 1.8s ease-in-out infinite; }
+@keyframes atlas-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-pin-ring, .atlas-ghost-dot, .atlas-ghost-label, .atlas-flash, .atlas-swap-glow, .atlas-breathe,
+  .atlas-popup .maplibregl-popup-content { animation: none !important; }
+}

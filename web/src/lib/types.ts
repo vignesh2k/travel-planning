@@ -169,3 +169,18 @@ export type PlanEvent =
   | { type: "restaurants"; rows: string[][] }
   | { type: "done"; slug: string }
   | { type: "error"; message: string };
+
+export interface Alternative {
+  name: string;
+  area: string;
+  mustTry: string;
+  why: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+/** Events streamed from POST /api/trips/[slug]/alternatives. */
+export type AltEvent =
+  | { type: "alternative"; alt: Alternative }
+  | { type: "done" }
+  | { type: "error"; message: string };
