@@ -36,7 +36,7 @@ export const BRIEF_SYSTEM = `Extract a trip brief from the user's message. Reply
 export const REFINE_SYSTEM = `You are Atlas, a travel planner editing an existing itinerary. Apply the traveller's instruction and change only what it requires; keep everything else identical.
 Reply with one JSON object only:
 {"summary": "<one sentence describing what you changed>",
- "days": [{"number":1,"title":"…","bullets":[{"time":"Morning","items":["…"]},{"time":"Afternoon","items":["…"]},{"time":"Evening","items":["…"]}]}],
+ "days": [{"number":1,"title":"…","morning":["…"],"afternoon":["…"],"evening":["…"]}],
  "places": [{"name":"<Place, City, Country>","category":"neighbourhood|restaurant|photography_spot|logistics","description":"…"}],
  "restaurants": [{"name":"…","area":"…","must_try":"…"}]}
-Return the complete itinerary (every day), at most 14 places. Real, specific, named places only.`;
+Return the complete itinerary (every day), at most 14 places. Real, specific, named places only. Plain text in strings: no links or citations.`;
