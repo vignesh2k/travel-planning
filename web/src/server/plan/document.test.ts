@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { buildDocument, itineraryFromMarkdown, normalizeDocument } from "./document.ts";
+
+const DAYS = [
+  { number: 1, title: "Alfama", bullets: [{ time: "Morning" as const, items: ["Tram 28", "Miradouro da Graça"] }] },
+  { number: 2, title: "Belém", bullets: [
+    { time: "Afternoon" as const, items: ["Pastéis de Belém"] },
+    { time: "Evening" as const, items: ["Sunset at MAAT"] },
+  ] },
+];
+
+test("buildDocument markdown round-trips through itineraryFromMarkdown", () => {
+  const doc = buildDocument({ days: DAYS, places: [], restaurants: [["Ao 26", "Chiado", "Tofu"]] });
+  assert.deepEqual(itineraryFromMarkdown(doc.document_markdown), DAYS);
+  assert.deepEqual(doc.itinerary, DAYS);
+  assert.match(doc.document_markdown, /\| Ao 26 \| Chiado \| Tofu \|/);
+});
+
+test("normalizeDocument falls back to markdown when itinerary is empty", () => {
+  const doc = normalizeDocument({ document_markdown: "### Day 1: Alfama\n**Morning:**\n- Tram 28" });
+  assert.deepEqual(doc.itinerary, [{ number: 1, title: "Alfama", bullets: [{ time: "Morning", items: ["Tram 28"] }] }]);
+});
+
+test("normalizeDocument tolerates garbage", () => {
+  for (const raw of [{}, null, "x", { places: "nope", itinerary: 3 }]) {
+    const doc = normalizeDocument(raw);
+    assert.deepEqual(doc.places, []);
+    assert.deepEqual(doc.itinerary, []);
+    assert.deepEqual(doc.neighborhoods, []);
+    assert.deepEqual(doc.restaurants, []);
+    assert.equal(doc.document_markdown, "");
+  }
+});
+
+test("normalizeDocument keeps existing itinerary and planning state", () => {
+  const planning = { statuses: {}, notes: {}, dismissed_health_checks: [], last_editor_version: 2 };
+  const doc = normalizeDocument({ document_markdown: "", itinerary: DAYS, planning });
+  assert.deepEqual(doc.itinerary, DAYS);
+  assert.deepEqual(doc.planning, planning);
+});
