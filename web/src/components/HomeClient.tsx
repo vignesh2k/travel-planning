@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { BrandIcon } from "@/components/BrandMark";
@@ -18,6 +19,10 @@ export function HomeClient({ trips, email }: { trips: TripSummary[]; email: stri
   const { trip, start } = useTripStream();
   const [started, setStarted] = useState(false);
   const last = useRef<{ text: string; start_date?: string } | null>(null);
+  const pathname = usePathname();
+  // The stream rewrites the URL to /trip/{slug}; navigating back to "/" (e.g. "← Atlas")
+  // keeps this component mounted, so derive the view from the path instead of `started` alone.
+  const showTrip = started && !(pathname === "/" && trip.slug);
 
   const begin = (body: { text: string; start_date?: string }) => {
     last.current = body;
@@ -28,7 +33,7 @@ export function HomeClient({ trips, email }: { trips: TripSummary[]; email: stri
   return (
     <LayoutGroup>
       <AnimatePresence mode="wait">
-        {!started ? (
+        {!showTrip ? (
           <motion.div key="home" exit={{ opacity: 0, scale: 0.985, filter: "blur(4px)" }} transition={{ duration: 0.25 }} className="relative min-h-[100dvh] overflow-x-hidden">
             <div className="pointer-events-none absolute inset-0 -z-0">
               <GraticuleBg opacity={0.05} />
@@ -45,7 +50,7 @@ export function HomeClient({ trips, email }: { trips: TripSummary[]; email: stri
               <Composer onSubmit={begin} />
             </main>
             <div className="relative z-10">
-              <Logbook trips={trips} />
+              <Logbook key={trips.map((t) => t.slug).join(",")} trips={trips} />
             </div>
           </motion.div>
         ) : (

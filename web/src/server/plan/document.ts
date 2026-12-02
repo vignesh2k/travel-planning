@@ -68,3 +68,10 @@ export function normalizeDocument(raw: unknown): TripDocument {
   if (o.planning && typeof o.planning === "object") doc.planning = o.planning as TripDocument["planning"];
   return doc;
 }
+
+/** After an edit, keep the parts of the old document the editor doesn't touch. */
+export function carryOver(prev: TripDocument, next: TripDocument): TripDocument {
+  const out: TripDocument = { ...next, neighborhoods: prev.neighborhoods };
+  if (prev.planning) out.planning = prev.planning;
+  return out;
+}

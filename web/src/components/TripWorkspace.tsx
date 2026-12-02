@@ -94,6 +94,8 @@ export function TripWorkspace({
     [places, itinerary],
   );
 
+  const unpinned = useMemo(() => places.filter((p) => p.lat == null || p.lng == null), [places]);
+
   const padding = useMemo(
     () => (desktop ? { top: 70, right: 70, bottom: 70, left: 70 } : { top: 60, right: 30, bottom: Math.max(sheetHeight, 120) + 20, left: 30 }),
     [desktop, sheetHeight],
@@ -273,6 +275,18 @@ export function TripWorkspace({
             ))}
           </ul>
         </motion.section>
+      )}
+      {unpinned.length > 0 && !streaming && (
+        <section className="rounded-card border border-dashed border-ink-900/10 p-4">
+          <h3 className="mb-1 font-mono text-[10.5px] uppercase tracking-[0.16em] text-ink-300">Also on this trip · not on the map</h3>
+          <ul className="flex flex-wrap gap-1.5">
+            {unpinned.map((p) => (
+              <li key={p.name} title={p.description} className="rounded-full bg-cream-100 px-2.5 py-1 text-[12.5px] text-ink-700">
+                {p.name.split(",")[0]}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

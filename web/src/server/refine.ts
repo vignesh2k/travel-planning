@@ -8,7 +8,7 @@ import { geocode } from "./geocode";
 import { MODELS } from "./models";
 import { parseModelLine } from "./ndjson";
 import { openrouter } from "./openrouter";
-import { buildDocument } from "./plan/document";
+import { buildDocument, carryOver } from "./plan/document";
 import { REFINE_SYSTEM } from "./plan/prompt";
 
 function compact(doc: TripDocument): string {
@@ -75,7 +75,6 @@ export async function refineTrip(
     .map((r) => parseModelLine(JSON.stringify({ ...(r as object), kind: "restaurant" })))
     .flatMap((r) => (r?.kind === "restaurant" ? [r.row] : []));
 
-  const next = buildDocument({ days, places, restaurants: restaurants.length ? restaurants : doc.restaurants });
-  if (doc.planning) next.planning = doc.planning;
+  const next = carryOver(doc, buildDocument({ days, places, restaurants: restaurants.length ? restaurants : doc.restaurants }));
   return { document: next, summary: typeof obj.summary === "string" ? obj.summary : "Updated your plan." };
 }

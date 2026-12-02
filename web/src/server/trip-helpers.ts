@@ -19,3 +19,8 @@ export function centroid(points: { lat: number | null; lng: number | null }[]): 
     lng: valid.reduce((s, p) => s + p.lng, 0) / valid.length,
   };
 }
+
+/** Generation can run up to 5 min; only sweep drafts older than that (+1 min slack). */
+export function draftSweepCutoff(now: Date = new Date()): string {
+  return new Date(now.getTime() - 6 * 60_000).toISOString();
+}

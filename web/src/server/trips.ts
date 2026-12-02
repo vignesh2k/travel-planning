@@ -4,7 +4,7 @@ import type { PublicTrip, TripDocument, TripFull, TripSummary } from "@/lib/type
 
 import { normalizeDocument } from "./plan/document";
 import { supabaseAdmin } from "./supabase-admin";
-import { centroid, makeSlug } from "./trip-helpers";
+import { centroid, draftSweepCutoff, makeSlug } from "./trip-helpers";
 
 const SUMMARY_COLS = "id, slug, destination, days, start_date, centroid_lat, centroid_lng, created_at";
 const FULL_COLS = `${SUMMARY_COLS}, user_id, travel_style, airport_entry, airport_exit, document, share_token, is_saved`;
@@ -42,8 +42,13 @@ export async function insertDraft(
   userId: string,
   meta: { destination: string; days: number; style: string; startDate: string | null },
 ): Promise<{ id: string; slug: string }> {
-  // Keep at most the drafts the user has shared; everything else unsaved is swept.
-  await db().delete().eq("user_id", userId).eq("is_saved", false).is("share_token", null);
+  // Sweep old unsaved, unshared drafts — but never one that may still be generating in another tab.
+  await db()
+    .delete()
+    .eq("user_id", userId)
+    .eq("is_saved", false)
+    .is("share_token", null)
+    .lt("created_at", draftSweepCutoff());
   const slug = makeSlug(meta.destination, meta.days);
   const { data, error } = await db()
     .insert({
@@ -65,10 +70,12 @@ export async function insertDraft(
 
 export async function finalizeTrip(id: string, doc: TripDocument): Promise<void> {
   const c = centroid(doc.places);
-  const { error } = await db()
+  const { data, error } = await db()
     .update({ document: doc, days: doc.itinerary.length || undefined, centroid_lat: c.lat, centroid_lng: c.lng, updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(`finalizeTrip: ${error.message}`);
+  if (!data?.length) throw new Error("This plan was replaced by a newer one. Please try again.");
 }
 
 export async function deleteDraftById(id: string): Promise<void> {

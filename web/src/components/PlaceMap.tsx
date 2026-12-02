@@ -77,7 +77,6 @@ export function PlaceMap({
         layout: { "line-cap": "round", "line-join": "round" },
       });
       loaded.current = true;
-      map.fire("atlas:ready");
     });
     popup.current = new maplibregl.Popup({ offset: 20, closeButton: false, className: "atlas-popup", maxWidth: "260px" });
     mapRef.current = map;
@@ -182,11 +181,20 @@ export function PlaceMap({
       visible.forEach((p) => bounds.extend([p.lng, p.lat]));
       map.fitBounds(bounds, { padding, maxZoom: 14.5, duration: reduceMotion() ? 0 : 900 });
     };
+    // isStyleLoaded() is false whenever tiles are loading, so gate on the source
+    // existing instead, and fall back to the next idle (per web/AGENTS.md).
+    let queued = false;
     const t = window.setTimeout(() => {
-      if (loaded.current && map.isStyleLoaded()) apply();
-      else map.once("atlas:ready", apply);
+      if (loaded.current && map.getSource("day-route")) apply();
+      else {
+        queued = true;
+        map.once("idle", apply);
+      }
     }, 350);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      if (queued) map.off("idle", apply);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selected handled by its own effect
   }, [places, activeDay, padding.bottom, padding.left]);
 

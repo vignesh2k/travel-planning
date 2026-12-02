@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildDocument, itineraryFromMarkdown, normalizeDocument } from "./document.ts";
+import { buildDocument, carryOver, itineraryFromMarkdown, normalizeDocument } from "./document.ts";
 
 const DAYS = [
   { number: 1, title: "Alfama", bullets: [{ time: "Morning" as const, items: ["Tram 28", "Miradouro da Graça"] }] },
@@ -39,4 +39,13 @@ test("normalizeDocument keeps existing itinerary and planning state", () => {
   const doc = normalizeDocument({ document_markdown: "", itinerary: DAYS, planning });
   assert.deepEqual(doc.itinerary, DAYS);
   assert.deepEqual(doc.planning, planning);
+});
+
+test("carryOver keeps neighborhoods and planning from the previous document", () => {
+  const planning = { statuses: {}, notes: {}, dismissed_health_checks: [], last_editor_version: 1 };
+  const prev = { ...buildDocument({ days: DAYS, places: [], restaurants: [] }), neighborhoods: [{ label: "Chiado", description: "d", hotels: [] }], planning };
+  const next = carryOver(prev, buildDocument({ days: DAYS.slice(0, 1), places: [], restaurants: [] }));
+  assert.deepEqual(next.neighborhoods, prev.neighborhoods);
+  assert.deepEqual(next.planning, planning);
+  assert.equal(next.itinerary.length, 1);
 });
