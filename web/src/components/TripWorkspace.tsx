@@ -156,7 +156,9 @@ export function TripWorkspace({
   const expectedDays = Math.max(trip.days, itinerary.length);
   const pendingDays = streaming ? Array.from({ length: Math.max(0, expectedDays - itinerary.length) }, (_, i) => itinerary.length + i + 1) : [];
 
+  const region = trip.destination.split(",").slice(1).join(",").trim();
   const subtitle = [
+    region || null,
     `${expectedDays || "–"} day${expectedDays === 1 ? "" : "s"}`,
     trip.startDate ? `from ${dayDate(trip.startDate, 1)}` : null,
     mapPlaces.length ? `${mapPlaces.length} places` : null,
@@ -174,7 +176,7 @@ export function TripWorkspace({
             </Link>
           )}
           <motion.h1 layoutId="trip-title" className="truncate font-serif text-[34px] leading-[1.05] text-ink-900 lg:text-[40px]">
-            {trip.destination || "Planning…"}
+            {trip.destination.split(",")[0] || "Planning…"}
           </motion.h1>
           <p className="mt-1 text-[13px] text-ink-500">{subtitle}</p>
         </div>
@@ -336,7 +338,7 @@ export function TripWorkspace({
               exit={{ opacity: 0, y: -8, scale: 0.98 }}
               transition={{ type: "spring", stiffness: 380, damping: 30 }}
               role="status"
-              className={`max-w-[440px] rounded-full px-4 py-2 text-[13px] shadow-xl ${toast.tone === "ok" ? "bg-ink-900 text-white" : "bg-rose-500 text-white"}`}
+              className={`max-w-[440px] rounded-2xl px-4 py-2.5 text-[13px] leading-snug shadow-xl ${toast.tone === "ok" ? "bg-ink-900 text-white" : "bg-rose-500 text-white"}`}
             >
               {toast.text}
             </motion.div>

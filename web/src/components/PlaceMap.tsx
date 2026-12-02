@@ -198,5 +198,11 @@ export function PlaceMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selected handled by its own effect
   }, [places, activeDay, padding.bottom, padding.left]);
 
-  return <div ref={container} className="absolute inset-0" />;
+  // MapLibre's CSS forces .maplibregl-map to position:relative, so the map
+  // element itself must be sized by a positioned wrapper, not by inset-0.
+  return (
+    <div className="absolute inset-0">
+      <div ref={container} className="h-full w-full" />
+    </div>
+  );
 }

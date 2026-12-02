@@ -22,6 +22,7 @@ export function Composer({ onSubmit }: { onSubmit: (body: { text: string; start_
     if (!el) return;
     el.style.height = "0px";
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    el.style.overflowY = el.scrollHeight > 180 ? "auto" : "hidden";
   }, [text]);
 
   const submit = () => {
@@ -81,7 +82,7 @@ export function Composer({ onSubmit }: { onSubmit: (body: { text: string; start_
           autoFocus
           placeholder="5 days in Lisbon, food and fado, not too rushed…"
           aria-label="Describe your trip"
-          className="block w-full resize-none bg-transparent px-4 pb-2 pt-3 text-[17px] leading-relaxed text-ink-900 outline-none placeholder:text-ink-300"
+          className="block w-full resize-none bg-transparent [scrollbar-width:none] px-4 pb-2 pt-3 text-[17px] leading-relaxed text-ink-900 outline-none placeholder:text-ink-300"
         />
         <div className="flex items-center justify-between gap-2 px-2 pb-1">
           <div className="flex items-center gap-2">
