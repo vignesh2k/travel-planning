@@ -58,3 +58,25 @@ test("parseModelLine reads restaurant and status lines, tolerating a trailing co
     kind: "status", message: "Mapping Alfama",
   });
 });
+
+test("parseModelLine strips web-search citation links from text", () => {
+  const out = parseModelLine(JSON.stringify({
+    kind: "place", name: "Museu do Fado, Lisbon, Portugal", category: "logistics",
+    description: "Sound archives from Amália to Mariza [ryo.co](https://ryo.co/en/a) ([x.com](https://x.com))",
+  }));
+  assert.equal(out?.kind === "place" && out.place.description, "Sound archives from Amália to Mariza");
+  const day = parseModelLine(JSON.stringify({ kind: "day", number: 1, title: "A", bullets: [{ time: "Morning", items: ["Museu do Fado [ryo.co](https://ryo.co/x)"] }] }));
+  assert.deepEqual(day?.kind === "day" && day.day.bullets[0].items, ["Museu do Fado"]);
+});
+
+test("parseModelLine accepts the flat day format", () => {
+  const out = parseModelLine('{"kind":"day","number":1,"title":"Alfama","morning":["Tram 28"],"afternoon":[],"evening":["Fado at Tasca do Chico"]}');
+  assert.deepEqual(out, {
+    kind: "day",
+    day: { number: 1, title: "Alfama", bullets: [{ time: "Morning", items: ["Tram 28"] }, { time: "Evening", items: ["Fado at Tasca do Chico"] }] },
+  });
+});
+
+test("parseModelLine rejects a flat day with no items at all", () => {
+  assert.equal(parseModelLine('{"kind":"day","number":1,"title":"A","morning":[]}'), null);
+});

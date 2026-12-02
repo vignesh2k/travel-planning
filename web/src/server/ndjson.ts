@@ -48,7 +48,10 @@ const CATEGORY_ALIASES: Record<string, Category> = {
 
 const TIMES = new Set<ItineraryBulletGroup["time"]>(["Morning", "Afternoon", "Evening"]);
 
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+// Web search adds markdown citations like "[site.com](https://…)" — drop them.
+const CITATION = /\s*\(?\[[^\]]*\]\(https?:\/\/[^)\s]*\)\)?/g;
+
+const str = (v: unknown): string => (typeof v === "string" ? v.replace(CITATION, "").trim() : "");
 
 /** Parse one line of planner output. Anything malformed returns null and is skipped. */
 export function parseModelLine(line: string): ModelLine | null {
@@ -79,13 +82,24 @@ export function parseModelLine(line: string): ModelLine | null {
     }
     case "day": {
       const number = Number(obj.number);
-      if (!Number.isInteger(number) || number < 1 || !Array.isArray(obj.bullets)) return null;
+      if (!Number.isInteger(number) || number < 1) return null;
+      const items = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
       const bullets: ItineraryBulletGroup[] = [];
-      for (const g of obj.bullets as Record<string, unknown>[]) {
-        const time = str(g?.time) as ItineraryBulletGroup["time"];
-        const items = Array.isArray(g?.items) ? g.items.map(str).filter(Boolean) : [];
-        if (TIMES.has(time) && items.length) bullets.push({ time, items });
+      if (Array.isArray(obj.bullets)) {
+        // Nested format: {"bullets":[{"time":"Morning","items":[…]}]}
+        for (const g of obj.bullets as Record<string, unknown>[]) {
+          const time = str(g?.time) as ItineraryBulletGroup["time"];
+          const list = items(g?.items);
+          if (TIMES.has(time) && list.length) bullets.push({ time, items: list });
+        }
+      } else {
+        // Flat format (what the planner is prompted for): {"morning":[…],"afternoon":[…],"evening":[…]}
+        for (const time of TIMES) {
+          const list = items(obj[time.toLowerCase()]);
+          if (list.length) bullets.push({ time, items: list });
+        }
       }
+      if (!bullets.length) return null;
       return { kind: "day", day: { number, title: str(obj.title) || `Day ${number}`, bullets } };
     }
     default:
