@@ -8,6 +8,7 @@ import { geocode } from "../geocode";
 import { MODELS } from "../models";
 import { createLineSplitter, parseModelLine } from "../ndjson";
 import { openrouter } from "../openrouter";
+import { plannerMaxTokens, truncationWarning } from "./limits";
 import { PLANNER_SYSTEM, plannerUserPrompt } from "./prompt";
 
 export interface PlanInput {
@@ -56,7 +57,7 @@ export async function* planTrip(input: PlanInput, signal: AbortSignal): AsyncGen
       model: MODELS.planner,
       stream: true,
       // Reasoning is mandatory on Muse; leave room for it plus a long itinerary.
-      max_tokens: 16000,
+      max_tokens: plannerMaxTokens(input.days),
       temperature: 0.6,
       messages: [
         { role: "system", content: PLANNER_SYSTEM },
@@ -94,7 +95,9 @@ export async function* planTrip(input: PlanInput, signal: AbortSignal): AsyncGen
       }
     };
 
+    let finishReason: string | null = null;
     for await (const chunk of stream) {
+      finishReason = chunk.choices[0]?.finish_reason ?? finishReason;
       const text = chunk.choices[0]?.delta?.content;
       if (text) for (const line of split(text)) handle(line);
     }
@@ -103,6 +106,8 @@ export async function* planTrip(input: PlanInput, signal: AbortSignal): AsyncGen
     await Promise.all(geocodes);
     if (restaurants.length) push({ type: "restaurants", rows: restaurants });
     if (!dayCount) throw new Error("The planner didn't return an itinerary. Please try again.");
+    const warning = truncationWarning(finishReason, dayCount, input.days);
+    if (warning) push({ type: "warning", message: warning });
   };
 
   void run()

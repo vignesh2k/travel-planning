@@ -37,3 +37,10 @@ test("done sets phase done and status message updates", () => {
   s = reducePlan(s, { type: "done", slug: "x" });
   assert.equal(s.phase, "done");
 });
+
+test("warning events are kept for display and survive done", () => {
+  let s = reducePlan(emptyLiveTrip(), { type: "warning", message: "Cut short" });
+  s = reducePlan(s, { type: "done", slug: "x" });
+  assert.equal(s.warning, "Cut short");
+  assert.equal(s.phase, "done");
+});

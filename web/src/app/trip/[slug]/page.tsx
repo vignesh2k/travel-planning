@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { NotFound } from "@/components/NotFound";
 import { TripWorkspace } from "@/components/TripWorkspace";
+import { initialDesktop } from "@/lib/server-device";
 import { requireUser } from "@/server/auth";
 import { getTrip } from "@/server/trips";
 
@@ -20,6 +21,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const initialDay = day && /^\d+$/.test(day) ? Number(day) : null;
   return (
     <TripWorkspace
+      initialDesktop={await initialDesktop()}
       initialDay={initialDay}
       trip={{
         slug: trip.slug,

@@ -41,3 +41,18 @@ export function parseStartDate(v: unknown): string | null | undefined {
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : undefined;
 }
+
+/** Run fn; on failure wait `delayMs` and try exactly once more. */
+export async function retryOnce<T>(fn: () => Promise<T>, delayMs = 600): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    await new Promise((r) => setTimeout(r, delayMs));
+    return fn();
+  }
+}
+
+/** Strip owner-only fields (the share token) before sending a trip to a non-owner. */
+export function forViewer<T extends { share_token: string | null; is_owner: boolean }>(trip: T): T {
+  return trip.is_owner ? trip : { ...trip, share_token: null };
+}

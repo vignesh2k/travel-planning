@@ -7,7 +7,7 @@ import { profileSummary } from "@/lib/profile";
 import { normalizeDocument } from "./plan/document";
 import { getProfile } from "./profile";
 import { supabaseAdmin } from "./supabase-admin";
-import { centroid, draftSweepCutoff, makeSlug } from "./trip-helpers";
+import { centroid, draftSweepCutoff, forViewer, makeSlug } from "./trip-helpers";
 
 const SUMMARY_COLS = "id, slug, destination, days, start_date, centroid_lat, centroid_lng, created_at";
 const FULL_COLS = `${SUMMARY_COLS}, user_id, travel_style, airport_entry, airport_exit, document, share_token, is_saved`;
@@ -33,7 +33,7 @@ export async function getTrip(slug: string, userId: string): Promise<TripView | 
   if (error) throw new Error(`getTrip: ${error.message}`);
   if (!data) return null;
   const { user_id, ...row } = data as TripFull & { user_id: string };
-  return { ...row, document: normalizeDocument(row.document), is_owner: user_id === userId };
+  return forViewer({ ...row, document: normalizeDocument(row.document), is_owner: user_id === userId });
 }
 
 async function ownedTripId(slug: string, userId: string): Promise<string | null> {

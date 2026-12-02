@@ -11,6 +11,7 @@ export interface LiveTrip {
   restaurants: string[][];
   phase: "idle" | "streaming" | "done" | "error";
   error?: string;
+  warning?: string;
 }
 
 export function emptyLiveTrip(): LiveTrip {
@@ -34,6 +35,8 @@ export function reducePlan(s: LiveTrip, ev: PlanEvent): LiveTrip {
     }
     case "restaurants":
       return { ...s, restaurants: ev.rows };
+    case "warning":
+      return { ...s, warning: ev.message };
     case "done":
       return { ...s, phase: "done", status: "" };
     case "error":

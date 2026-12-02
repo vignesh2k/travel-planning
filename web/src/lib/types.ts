@@ -167,6 +167,7 @@ export type PlanEvent =
   | { type: "day"; day: ItineraryDay }
   | { type: "place"; place: Place }
   | { type: "restaurants"; rows: string[][] }
+  | { type: "warning"; message: string }
   | { type: "done"; slug: string }
   | { type: "error"; message: string };
 

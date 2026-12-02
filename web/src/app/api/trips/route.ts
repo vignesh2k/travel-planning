@@ -6,6 +6,7 @@ import { buildDocument } from "@/server/plan/document";
 import { parseBrief } from "@/server/plan/brief";
 import { planTrip } from "@/server/plan/planner";
 import { quickBrief } from "@/server/plan/quick-brief";
+import { retryOnce } from "@/server/trip-helpers";
 import { deleteDraftById, finalizeTrip, insertDraft, listTrips, profileAddendum } from "@/server/trips";
 
 export const maxDuration = 300;
@@ -21,11 +22,13 @@ export async function POST(request: NextRequest) {
   if (user instanceof Response) return user;
 
   const body = (await request.json().catch(() => null)) as { text?: unknown; start_date?: unknown } | null;
-  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const text = typeof body?.text === "string" ? body.text.trim().slice(0, 2000) : "";
   if (text.length < 3) return Response.json({ error: "Tell me where you want to go." }, { status: 400 });
   const startDate = typeof body?.start_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.start_date) ? body.start_date : null;
 
-  const signal = request.signal;
+  // Stop a little before Vercel's maxDuration so the client gets a real error, not a cut connection.
+  const deadline = AbortSignal.timeout((maxDuration - 20) * 1000);
+  const signal = AbortSignal.any([request.signal, deadline]);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -64,11 +67,14 @@ export async function POST(request: NextRequest) {
           else if (ev.type === "restaurants") restaurants = ev.rows;
           send(ev);
         }
-        await finalizeTrip(draft.id, buildDocument({ days: [...itinerary.values()], places, restaurants }));
+        const doc = buildDocument({ days: [...itinerary.values()], places, restaurants });
+        await retryOnce(() => finalizeTrip(draft.id, doc));
         send({ type: "done", slug: draft.slug });
       } catch (e) {
         if (draftId) await deleteDraftById(draftId).catch(() => {});
-        if (!signal.aborted) {
+        if (deadline.aborted) {
+          send({ type: "error", message: "This plan took too long. Try fewer days or a simpler brief." });
+        } else if (!request.signal.aborted) {
           console.error("[POST /api/trips]", e);
           send({ type: "error", message: e instanceof Error ? e.message : "Something went wrong." });
         }

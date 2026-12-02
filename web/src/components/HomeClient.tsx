@@ -16,7 +16,7 @@ import { TodayBanner } from "./TodayBanner";
 import { TripWorkspace } from "./TripWorkspace";
 import { UserButton } from "./UserButton";
 
-export function HomeClient({ trips, email }: { trips: TripSummary[]; email: string }) {
+export function HomeClient({ trips, email, initialDesktop = true }: { trips: TripSummary[]; email: string; initialDesktop?: boolean }) {
   const { trip, start } = useTripStream();
   const [started, setStarted] = useState(false);
   const last = useRef<{ text: string; start_date?: string } | null>(null);
@@ -82,7 +82,8 @@ export function HomeClient({ trips, email }: { trips: TripSummary[]; email: stri
         ) : (
           <motion.div key="trip" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}>
             <TripWorkspace
-              live={{ phase: trip.phase, status: trip.status, error: trip.error }}
+              initialDesktop={initialDesktop}
+              live={{ phase: trip.phase, status: trip.status, error: trip.error, warning: trip.warning }}
               onRetry={() => last.current && begin(last.current)}
               trip={{
                 slug: trip.slug,

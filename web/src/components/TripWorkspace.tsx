@@ -49,6 +49,7 @@ export interface LiveState {
   phase: "idle" | "streaming" | "done" | "error";
   status: string;
   error?: string;
+  warning?: string;
 }
 
 function dayDate(start: string | null, n: number): string | null {
@@ -59,8 +60,8 @@ function dayDate(start: string | null, n: number): string | null {
   return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
-function useIsDesktop() {
-  const [desktop, setDesktop] = useState(true);
+function useIsDesktop(initial: boolean) {
+  const [desktop, setDesktop] = useState(initial);
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
     const update = () => setDesktop(mq.matches);
@@ -77,12 +78,15 @@ export function TripWorkspace({
   readOnly = false,
   onRetry,
   initialDay = null,
+  initialDesktop = true,
 }: {
   trip: WorkspaceTrip;
   live?: LiveState;
   readOnly?: boolean;
   onRetry?: () => void;
   initialDay?: number | null;
+  /** Server's guess from the user agent, so phones don't flash the desktop layout. */
+  initialDesktop?: boolean;
 }) {
   const [edited, setEdited] = useState<Pick<WorkspaceTrip, "itinerary" | "places" | "restaurants"> | null>(null);
   const itinerary = edited?.itinerary ?? trip.itinerary;
@@ -103,7 +107,7 @@ export function TripWorkspace({
   const [sheetHeight, setSheetHeight] = useState(0);
   const [flashDays, setFlashDays] = useState<Set<number>>(new Set());
   const [ghosts, setGhosts] = useState<GhostPin[]>([]);
-  const desktop = useIsDesktop();
+  const desktop = useIsDesktop(initialDesktop);
   const listRef = useRef<HTMLDivElement>(null);
 
   const streaming = live?.phase === "streaming";
@@ -352,6 +356,22 @@ export function TripWorkspace({
           )}
         </motion.div>
       )}
+      <AnimatePresence>
+        {live?.warning && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            role="status"
+            className="overflow-hidden rounded-card border border-amber-600/30 bg-amber-500/8 p-4 text-[13.5px] text-ink-700"
+          >
+            <span className="mr-1" aria-hidden>
+              ⚠︎
+            </span>
+            {live.warning}
+          </motion.div>
+        )}
+      </AnimatePresence>
       {!streaming && !failed && itinerary.length === 0 && (
         <div className="rounded-card border border-ink-900/10 bg-white/60 p-5 text-[14px] text-ink-500">
           This plan didn&apos;t finish generating.{" "}

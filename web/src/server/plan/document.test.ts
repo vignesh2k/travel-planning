@@ -49,3 +49,39 @@ test("carryOver keeps neighborhoods and planning from the previous document", ()
   assert.deepEqual(next.planning, planning);
   assert.equal(next.itinerary.length, 1);
 });
+
+test("itineraryFromMarkdown handles inline '**Morning:** text' and CRLF line endings", () => {
+  const md = "### Day 1: Alfama\r\n**Morning:** Tram 28 to Graça\r\n- Miradouro da Senhora do Monte\r\n**Evening:**\r\n- Fado at Tasca do Chico\r\n";
+  assert.deepEqual(itineraryFromMarkdown(md), [
+    { number: 1, title: "Alfama", bullets: [
+      { time: "Morning", items: ["Tram 28 to Graça", "Miradouro da Senhora do Monte"] },
+      { time: "Evening", items: ["Fado at Tasca do Chico"] },
+    ] },
+  ]);
+});
+
+test("normalizeDocument drops malformed days and restaurant rows instead of crashing the UI", () => {
+  const doc = normalizeDocument({
+    itinerary: [{ number: 1, title: "Ok", bullets: [{ time: "Morning", items: ["a", 5, ""] }] }, { number: 2, title: "No bullets" }, "junk", { title: "no number", bullets: [] }],
+    restaurants: [["A", "x", "y"], { name: "obj" }, "str", [1, 2]],
+    places: [{ name: "P", category: "restaurant", lat: 1, lng: 2 }, { lat: 3 }, null],
+  });
+  assert.deepEqual(doc.itinerary, [
+    { number: 1, title: "Ok", bullets: [{ time: "Morning", items: ["a"] }] },
+    { number: 2, title: "No bullets", bullets: [] },
+  ]);
+  assert.deepEqual(doc.restaurants, [["A", "x", "y"], ["1", "2"]]);
+  assert.equal(doc.places.length, 1);
+  assert.equal(doc.places[0].description, "");
+});
+
+test("normalizeDocument flattens a dict-shaped document_markdown (old LLM bug)", () => {
+  const doc = normalizeDocument({ document_markdown: { "## 2-Day Itinerary": "### Day 1: Belém\n**Morning:**\n- Pastéis" } });
+  assert.match(doc.document_markdown, /### Day 1: Belém/);
+  assert.equal(doc.itinerary[0].title, "Belém");
+});
+
+test("normalizeDocument recovers restaurants from the markdown table when the array is empty", () => {
+  const md = "## Vegetarian Restaurants\n| Restaurant | Area | Must-Try |\n|---|---|---|\n| Ao 26 | Chiado | Tofu |\n\n## 1-Day Itinerary\n";
+  assert.deepEqual(normalizeDocument({ document_markdown: md }).restaurants, [["Ao 26", "Chiado", "Tofu"]]);
+});

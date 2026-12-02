@@ -29,10 +29,18 @@ export function useTripStream() {
         dispatch(ev);
         if (ev.type === "trip") window.history.replaceState(null, "", `/trip/${ev.slug}`);
         if (ev.type === "done" || ev.type === "error") finished = true;
+        // The server deletes the draft on failure, so don't leave the URL pointing at it.
+        if (ev.type === "error") window.history.replaceState(null, "", "/");
       }
-      if (!finished && !c.signal.aborted) dispatch({ type: "error", message: "The connection dropped before the plan finished." });
+      if (!finished && !c.signal.aborted) {
+        window.history.replaceState(null, "", "/");
+        dispatch({ type: "error", message: "The connection dropped before the plan finished." });
+      }
     } catch (e) {
-      if (!c.signal.aborted) dispatch({ type: "error", message: e instanceof Error ? e.message : "Something went wrong." });
+      if (!c.signal.aborted) {
+        window.history.replaceState(null, "", "/");
+        dispatch({ type: "error", message: e instanceof Error ? e.message : "Something went wrong." });
+      }
     }
   }, []);
 

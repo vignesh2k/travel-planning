@@ -14,3 +14,12 @@ test("parsePhoton reads GeoJSON [lng, lat] order", () => {
   assert.equal(parsePhoton({ features: [] }), null);
   assert.equal(parsePhoton({}), null);
 });
+
+test("googleBackoffMs pauses Google for hours on a refusal, never on a transient error", async () => {
+  const { googleBackoffMs } = await import("./geocode-parse.ts");
+  assert.equal(googleBackoffMs({ status: "REQUEST_DENIED" }), 6 * 60 * 60 * 1000);
+  assert.equal(googleBackoffMs({ status: "OVER_DAILY_LIMIT" }), 6 * 60 * 60 * 1000);
+  assert.equal(googleBackoffMs({ status: "OVER_QUERY_LIMIT" }), 60 * 1000);
+  assert.equal(googleBackoffMs({ status: "UNKNOWN_ERROR" }), 0);
+  assert.equal(googleBackoffMs(null), 0);
+});
