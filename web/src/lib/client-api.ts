@@ -71,3 +71,12 @@ export async function share(slug: string, on: boolean): Promise<ShareOut | null>
   if (!res.ok) await fail(res);
   return on ? res.json() : null;
 }
+
+export async function setTripStartDate(slug: string, startDate: string | null): Promise<void> {
+  const res = await fetch(`/api/trips/${slug}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ start_date: startDate }),
+  });
+  if (!res.ok) await fail(res);
+}

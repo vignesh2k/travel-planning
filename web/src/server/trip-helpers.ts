@@ -33,3 +33,11 @@ export function swapRestaurant(rows: string[][], from: string, to: string[]): st
   const next = to.slice(0, 3);
   return rows.flatMap((r, i) => (i === idx ? [next] : key(r[0] ?? "") === key(next[0]) ? [] : [r]));
 }
+
+/** A valid calendar date "YYYY-MM-DD", null to clear, or undefined when invalid. */
+export function parseStartDate(v: unknown): string | null | undefined {
+  if (v === null) return null;
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : undefined;
+}

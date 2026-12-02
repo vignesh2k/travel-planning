@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -37,6 +38,12 @@ export function UserButton({ email }: { email: string }) {
             className="absolute right-0 top-11 z-30 w-60 origin-top-right rounded-card border border-ink-900/10 bg-white p-2 shadow-xl"
           >
             <p className="truncate px-2 py-1.5 text-[12.5px] text-ink-500">{email}</p>
+            <Link href="/profile" className="block rounded-lg px-2 py-1.5 text-[13px] text-ink-900 hover:bg-cream-100">
+              Travel preferences
+            </Link>
+            <Link href="/today" className="block rounded-lg px-2 py-1.5 text-[13px] text-ink-900 hover:bg-cream-100">
+              Today
+            </Link>
             <button type="button" onClick={signOut} className="w-full rounded-lg px-2 py-1.5 text-left text-[13px] text-ink-900 hover:bg-cream-100">
               Sign out
             </button>

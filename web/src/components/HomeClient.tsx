@@ -12,6 +12,7 @@ import { useTripStream } from "@/lib/use-trip-stream";
 
 import { Composer } from "./Composer";
 import { Logbook } from "./Logbook";
+import { TodayBanner } from "./TodayBanner";
 import { TripWorkspace } from "./TripWorkspace";
 import { UserButton } from "./UserButton";
 
@@ -71,6 +72,7 @@ export function HomeClient({ trips, email }: { trips: TripSummary[]; email: stri
               <UserButton email={email} />
             </header>
             <main className="relative z-10 flex flex-col items-center px-5 pb-14 pt-[max(6vh,24px)] sm:pt-[12vh]">
+              <TodayBanner trips={trips} />
               <Composer onSubmit={begin} />
             </main>
             <div className="relative z-10">
@@ -93,6 +95,7 @@ export function HomeClient({ trips, email }: { trips: TripSummary[]; email: stri
                 isOwner: true,
                 isSaved: false,
                 shareToken: null,
+                neighborhoods: [],
               }}
             />
           </motion.div>

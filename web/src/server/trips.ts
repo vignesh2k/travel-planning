@@ -2,7 +2,10 @@ import "server-only";
 
 import type { PublicTrip, TripDocument, TripFull, TripSummary } from "@/lib/types";
 
+import { profileSummary } from "@/lib/profile";
+
 import { normalizeDocument } from "./plan/document";
+import { getProfile } from "./profile";
 import { supabaseAdmin } from "./supabase-admin";
 import { centroid, draftSweepCutoff, makeSlug } from "./trip-helpers";
 
@@ -133,20 +136,11 @@ export async function getPublicTrip(token: string): Promise<PublicTrip | null> {
 }
 
 export async function profileAddendum(userId: string): Promise<string> {
-  const { data } = await supabaseAdmin()
-    .from("user_profiles")
-    .select("diet, budget, pace, interests, notes")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!data) return "";
-  const p = data as { diet: string | null; budget: string | null; pace: string | null; interests: string[] | null; notes: string | null };
-  return [
-    p.diet,
-    p.budget && `${p.budget} budget`,
-    p.pace && `${p.pace} pace`,
-    p.interests?.length ? `Interests: ${p.interests.join(", ")}` : "",
-    p.notes,
-  ]
-    .filter(Boolean)
-    .join(". ");
+  return profileSummary(await getProfile(userId));
+}
+
+export async function setStartDate(slug: string, userId: string, startDate: string | null): Promise<boolean> {
+  const { data, error } = await db().update({ start_date: startDate, updated_at: new Date().toISOString() }).eq("slug", slug).eq("user_id", userId).select("id");
+  if (error) throw new Error(`setStartDate: ${error.message}`);
+  return (data?.length ?? 0) > 0;
 }

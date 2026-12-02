@@ -14,7 +14,7 @@ function coord(lat: number | null, lng: number | null) {
 
 function when(t: TripSummary) {
   const d = new Date(t.start_date ? `${t.start_date}T12:00:00` : t.created_at);
-  return d.toLocaleDateString(undefined, { month: "short", year: "numeric", ...(t.start_date ? { day: "numeric" } : {}) });
+  return d.toLocaleDateString("en-GB", { month: "short", year: "numeric", ...(t.start_date ? { day: "numeric" } : {}) });
 }
 
 /** Card that tilts toward the cursor with a soft glare. */

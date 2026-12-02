@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { centroid, draftSweepCutoff, makeSlug, swapRestaurant } from "./trip-helpers.ts";
+import { centroid, draftSweepCutoff, makeSlug, parseStartDate, swapRestaurant } from "./trip-helpers.ts";
 
 test("makeSlug strips accents and punctuation and adds days + random suffix", () => {
   assert.match(makeSlug("São Miguel, Azores", 5), /^sao-miguel-azores-5d-[a-z0-9]{6}$/);
@@ -28,4 +28,12 @@ test("swapRestaurant replaces the matching row in place (case-insensitive) and d
 
 test("swapRestaurant returns null when the original isn't there", () => {
   assert.equal(swapRestaurant([["A", "x", "1"]], "Nope", ["D", "w", "4"]), null);
+});
+
+test("parseStartDate accepts real ISO dates or null, rejects junk", () => {
+  assert.equal(parseStartDate("2026-12-24"), "2026-12-24");
+  assert.equal(parseStartDate(null), null);
+  assert.equal(parseStartDate("2026-02-30"), undefined);
+  assert.equal(parseStartDate("24/12/2026"), undefined);
+  assert.equal(parseStartDate(42), undefined);
 });

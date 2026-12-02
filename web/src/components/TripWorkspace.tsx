@@ -6,11 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { refine, saveTrip } from "@/lib/client-api";
 import { placeDay } from "@/lib/place-day";
-import type { Alternative, ItineraryDay, Place } from "@/lib/types";
+import type { Alternative, ItineraryDay, Neighborhood, Place, TripPlanningState } from "@/lib/types";
 
 import { AnimatedNumber } from "./AnimatedNumber";
+import { BudgetPanel } from "./BudgetPanel";
+import { ChecklistPanel } from "./ChecklistPanel";
+import { DateChip } from "./DateChip";
 import { DayCard, DaySkeleton } from "./DayCard";
 import { type GhostPin, type MapPlace, PlaceMap } from "./PlaceMap";
+import { GuideDialog } from "./GuideDialog";
+import { HotelsPanel } from "./HotelsPanel";
 import { RefineBar } from "./RefineBar";
 import { Restaurants } from "./Restaurants";
 import { ShareButton } from "./ShareButton";
@@ -28,7 +33,17 @@ export interface WorkspaceTrip {
   isOwner: boolean;
   isSaved: boolean;
   shareToken: string | null;
+  neighborhoods: Neighborhood[];
+  planning?: TripPlanningState;
 }
+
+type Tab = "plan" | "stay" | "budget" | "checklist";
+const TABS: { key: Tab; label: string; icon: string }[] = [
+  { key: "plan", label: "Itinerary", icon: "🗺" },
+  { key: "stay", label: "Stay", icon: "🛏" },
+  { key: "budget", label: "Budget", icon: "💸" },
+  { key: "checklist", label: "Checklist", icon: "✓" },
+];
 
 export interface LiveState {
   phase: "idle" | "streaming" | "done" | "error";
@@ -41,7 +56,7 @@ function dayDate(start: string | null, n: number): string | null {
   const d = new Date(`${start}T12:00:00`);
   if (Number.isNaN(d.getTime())) return null;
   d.setDate(d.getDate() + n - 1);
-  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
 function useIsDesktop() {
@@ -74,6 +89,11 @@ export function TripWorkspace({
   const places = edited?.places ?? trip.places;
   const restaurants = edited?.restaurants ?? trip.restaurants;
 
+  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>(trip.neighborhoods);
+  const [planning, setPlanning] = useState<TripPlanningState | undefined>(trip.planning);
+  const [startDate, setStartDate] = useState<string | null>(trip.startDate);
+  const [tab, setTab] = useState<Tab>("plan");
+  const [guideOpen, setGuideOpen] = useState(false);
   const [activeDay, setActiveDay] = useState<number | null>(initialDay);
   const [selected, setSelected] = useState<string | null>(null);
   const [hoverText, setHoverText] = useState<string | null>(null);
@@ -136,6 +156,16 @@ export function TripWorkspace({
     else listRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // Deep links like ?day=2 (e.g. from /today) scroll to that day once cards have rendered.
+  useEffect(() => {
+    if (initialDay == null) return;
+    const t = window.setTimeout(
+      () => listRef.current?.querySelector(`[data-day="${initialDay}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      500,
+    );
+    return () => window.clearTimeout(t);
+  }, [initialDay]);
+
   const onPin = useCallback(
     (name: string) => {
       if (!name) return setSelected(null);
@@ -157,6 +187,8 @@ export function TripWorkspace({
       const before = new Map(itinerary.map((d) => [d.number, JSON.stringify(d)]));
       setFlashDays(new Set(document.itinerary.filter((d) => before.get(d.number) !== JSON.stringify(d)).map((d) => d.number)));
       setEdited({ itinerary: document.itinerary, places: document.places, restaurants: document.restaurants });
+      setNeighborhoods(document.neighborhoods);
+      if (document.planning) setPlanning(document.planning);
       setToast({ text: summary, tone: "ok" });
     } catch (e) {
       setToast({ text: e instanceof Error ? e.message : "That edit failed", tone: "err" });
@@ -183,9 +215,7 @@ export function TripWorkspace({
   const region = trip.destination.split(",").slice(1).join(",").trim();
   const subtitle = (
     <>
-      {[region || null, `${expectedDays || "–"} day${expectedDays === 1 ? "" : "s"}`, trip.startDate ? `from ${dayDate(trip.startDate, 1)}` : null]
-        .filter(Boolean)
-        .join(" · ")}
+      {[region || null, `${expectedDays || "–"} day${expectedDays === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
       {mapPlaces.length > 0 && (
         <>
           {" · "}
@@ -208,13 +238,27 @@ export function TripWorkspace({
           <motion.h1 layoutId="trip-title" className="truncate font-serif text-[34px] leading-[1.05] text-ink-900 lg:text-[40px]">
             {trip.destination.split(",")[0] || "Planning…"}
           </motion.h1>
-          <p className="mt-1 text-[13px] text-ink-500">{subtitle}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-500">
+            <span>{subtitle}</span>
+            {!streaming && <DateChip slug={trip.slug} startDate={startDate} days={expectedDays} canEdit={canEdit} onChange={setStartDate} />}
+          </div>
         </div>
-        {canEdit && (
+        {!readOnly && trip.slug && !streaming && itinerary.length > 0 && (
           <div className="flex shrink-0 items-center gap-1.5 pt-5">
-            <ShareButton slug={trip.slug!} initialToken={trip.shareToken} />
+            <motion.button
+              type="button"
+              whileHover={{ y: -2, rotate: -2 }}
+              whileTap={{ scale: 0.94 }}
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-ink-900/10 bg-white px-3 text-[12.5px] font-medium text-ink-700 hover:border-ink-900/25"
+              title="Build a printable PDF guide"
+            >
+              <span aria-hidden>📄</span>
+              Guide
+            </motion.button>
+            {canEdit && <ShareButton slug={trip.slug} initialToken={trip.shareToken} />}
             <AnimatePresence initial={false}>
-              {!saved && (
+              {canEdit && !saved && (
                 <motion.button
                   type="button"
                   initial={{ opacity: 0, scale: 0.9 }}
@@ -245,7 +289,34 @@ export function TripWorkspace({
           </motion.div>
         )}
       </AnimatePresence>
-      {itinerary.length > 0 && (
+      {itinerary.length > 0 && !streaming && (
+        <LayoutGroup id="section-tabs">
+          <nav className={`grid gap-1 rounded-2xl bg-cream-100 p-1 ${readOnly ? "grid-cols-3" : "grid-cols-4"}`} aria-label="Trip sections">
+            {TABS.filter((t) => !(readOnly && t.key === "budget")).map((t) => {
+              const on = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => {
+                    setTab(t.key);
+                    setSelected(null);
+                    listRef.current?.closest(".overflow-y-auto")?.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className={`relative flex h-9 items-center justify-center gap-1.5 rounded-xl text-[12.5px] font-semibold transition-colors ${on ? "text-ink-900" : "text-ink-500 hover:text-ink-900"}`}
+                >
+                  {on && <motion.span layoutId="section-pill" className="absolute inset-0 rounded-xl bg-white shadow-sm" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+                  <motion.span className="relative" animate={on ? { scale: [1, 1.3, 1], rotate: [0, -10, 0] } : { scale: 1 }} transition={{ duration: 0.4 }} aria-hidden>
+                    {t.icon}
+                  </motion.span>
+                  <span className="relative">{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </LayoutGroup>
+      )}
+      {itinerary.length > 0 && tab === "plan" && (
         <LayoutGroup id="day-tabs">
           <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" aria-label="Days">
             {[null, ...itinerary.map((d) => d.number)].map((n) => {
@@ -268,8 +339,8 @@ export function TripWorkspace({
     </div>
   );
 
-  const body = (
-    <div ref={listRef} className={`space-y-3 pb-6 [perspective:1200px] ${busy ? "atlas-breathe" : ""}`}>
+  const planBody = (
+    <div className={`space-y-3 [perspective:1200px] ${busy ? "atlas-breathe" : ""}`}>
       {failed && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-card border border-rose-500/30 bg-rose-500/5 p-4 text-[14px] text-ink-700">
           <p className="font-medium text-rose-500">The plan stopped early.</p>
@@ -295,7 +366,8 @@ export function TripWorkspace({
           <div key={`day-${d.number}`} data-day={d.number} className="scroll-mt-3">
             <DayCard
               day={d}
-              date={dayDate(trip.startDate, d.number)}
+              date={dayDate(startDate, d.number)}
+              planning={planning}
               active={activeDay === d.number}
               flash={flashDays.has(d.number)}
               places={placesByDay.get(d.number) ?? []}
@@ -337,6 +409,56 @@ export function TripWorkspace({
     </div>
   );
 
+  const tabBody: Record<Tab, React.ReactNode> = {
+    plan: planBody,
+    stay: (
+      <HotelsPanel
+        slug={trip.slug}
+        destination={trip.destination}
+        days={expectedDays}
+        startDate={startDate}
+        neighborhoods={neighborhoods}
+        canEdit={canEdit}
+        onChange={setNeighborhoods}
+      />
+    ),
+    budget: <BudgetPanel slug={trip.slug} destination={trip.destination} itinerary={itinerary} canEdit={canEdit} />,
+    checklist: (
+      <ChecklistPanel
+        slug={trip.slug}
+        days={expectedDays}
+        startDate={startDate}
+        itinerary={itinerary}
+        places={places}
+        restaurants={restaurants}
+        neighborhoods={neighborhoods}
+        planning={planning}
+        canEdit={canEdit}
+        onPlanningChange={setPlanning}
+        onFocusDay={(n) => {
+          setTab("plan");
+          window.setTimeout(() => focusDay(n), 80);
+        }}
+      />
+    ),
+  };
+
+  const body = (
+    <div ref={listRef} className="pb-6">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, x: 24, filter: "blur(4px)" }}
+          animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+          exit={{ opacity: 0, x: -24, filter: "blur(4px)" }}
+          transition={{ type: "spring", stiffness: 380, damping: 34 }}
+        >
+          {tabBody[tab]}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 overflow-hidden bg-cream-50 lg:grid lg:grid-cols-[minmax(400px,460px)_1fr]">
       {desktop ? (
@@ -348,7 +470,20 @@ export function TripWorkspace({
         >
           <div className="border-b border-ink-900/6 px-6 pb-3 pt-6">{header}</div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">{body}</div>
-          {canEdit && <div className="border-t border-ink-900/6 bg-cream-50/90 p-4 backdrop-blur">{<RefineBar onSubmit={onRefine} busy={busy} />}</div>}
+          <AnimatePresence initial={false}>
+            {canEdit && tab === "plan" && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                className="overflow-hidden border-t border-ink-900/6 bg-cream-50/90 backdrop-blur"
+              >
+                <div className="p-4">
+                  <RefineBar onSubmit={onRefine} busy={busy} />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.aside>
       ) : (
         <Sheet header={header} onHeightChange={setSheetHeight}>
@@ -384,10 +519,14 @@ export function TripWorkspace({
         )}
       </main>
 
-      {!desktop && canEdit && (
+      {!desktop && canEdit && tab === "plan" && (
         <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-cream-50 via-cream-50/95 to-transparent px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-6">
           <RefineBar onSubmit={onRefine} busy={busy} />
         </div>
+      )}
+
+      {trip.slug && (
+        <GuideDialog slug={trip.slug} destination={trip.destination} open={guideOpen} onClose={() => setGuideOpen(false)} isOwner={trip.isOwner} />
       )}
 
       <div className="pointer-events-none fixed inset-x-0 top-4 z-40 flex justify-center px-4">

@@ -4,7 +4,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 
 import { PLACE_CATEGORY_EMOJI } from "@/lib/place-category";
-import type { ItineraryDay, Place } from "@/lib/types";
+import { activityId } from "@/lib/planning";
+import type { ItineraryDay, Place, TripPlanningState } from "@/lib/types";
+
+import { StatusDot } from "./ChecklistPanel";
 
 import { ReviewLinks } from "./ReviewLinks";
 
@@ -16,6 +19,7 @@ export function DayCard({
   date,
   active,
   flash,
+  planning,
   places,
   destination,
   onSelect,
@@ -26,6 +30,7 @@ export function DayCard({
   date?: string | null;
   active: boolean;
   flash?: boolean;
+  planning?: TripPlanningState;
   places: Place[];
   destination: string;
   onSelect: () => void;
@@ -95,6 +100,10 @@ export function DayCard({
                   onMouseLeave={() => onHoverText?.(null)}
                   className="relative rounded-md pl-3 text-[14px] leading-[1.45] text-ink-700 transition-colors duration-200 before:absolute before:left-0 before:top-[0.6em] before:size-1 before:rounded-full before:bg-ink-300 before:transition-all hover:bg-amber-500/5 hover:text-ink-900 hover:before:scale-150 hover:before:bg-amber-600"
                 >
+                  {(() => {
+                    const st = planning?.statuses[activityId(day.number, g.time, i)];
+                    return st ? <StatusDot status={st} className="mr-1.5 inline-block translate-y-[-1px]" /> : null;
+                  })()}
                   {item}
                 </motion.li>
               ))}
