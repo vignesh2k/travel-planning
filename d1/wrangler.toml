@@ -1,0 +1,10 @@
+name = "atlas-travel-db"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "atlas"
+database_id = "4b50a9c9-405d-45af-87a1-61d4cf40c353"

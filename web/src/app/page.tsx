@@ -12,6 +12,6 @@ export default async function Home() {
     if (user.status === 401) redirect("/auth/signin");
     return <NotFound title="Not on the list" body="This account isn't on the Atlas guest list yet. Ask the owner to add you." />;
   }
-  const trips = await listTrips(user.id).catch(() => []);
+  const trips = await listTrips(user.id);
   return <HomeClient trips={trips} email={user.email} initialDesktop={await initialDesktop()} />;
 }

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { createClient } from "@/lib/supabase/client";
 
 export function UserButton({ email }: { email: string }) {
   const [open, setOpen] = useState(false);
@@ -13,7 +12,8 @@ export function UserButton({ email }: { email: string }) {
   const initial = email.slice(0, 1).toUpperCase() || "·";
 
   const signOut = async () => {
-    await createClient().auth.signOut();
+    const result = await fetch("/auth/logout", { method: "POST" });
+    if (!result.ok) return;
     router.replace("/auth/signin");
     router.refresh();
   };

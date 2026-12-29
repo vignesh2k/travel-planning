@@ -1,20 +1,25 @@
-import { NextRequest, NextResponse } from "next/server";
-import { safeNext } from "@/lib/safe-next";
-import { createClient } from "@/lib/supabase/server";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { GOOGLE_CLIENT_ID } from "@/lib/google-client";
+import { sameOrigin, signIn } from "@/server/auth";
 
-export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
-  const code = searchParams.get("code");
-  const next = safeNext(searchParams.get("next"));
+const keys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 
-  if (code) {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
-    }
+export async function POST(request: Request) {
+  if (!sameOrigin(request) ||
+      request.headers.get("content-type") !== "application/json") {
+    return new Response(null, { status: 403 });
   }
-
-  // Redirect to home on failure; the page itself will redirect to signin if not authenticated
-  return NextResponse.redirect(`${origin}/`);
+  const body = await request.json().catch(() => null);
+  const invalid = new Response(null, { status: 401 });
+  if (typeof body?.credential !== "string") return invalid;
+  const verified = await jwtVerify(body.credential, keys, {
+    algorithms: ["RS256"],
+    issuer: ["https://accounts.google.com", "accounts.google.com"],
+    audience: GOOGLE_CLIENT_ID,
+    requiredClaims: ["exp", "iat", "sub"],
+    maxTokenAge: "10 minutes",
+  }).catch(() => null);
+  const claims = verified?.payload;
+  if (!claims?.sub || claims.email_verified !== true || typeof claims.email !== "string") return invalid;
+  return new Response(null, { status: await signIn(claims.sub, claims.email) ? 204 : 403 });
 }

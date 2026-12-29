@@ -1,13 +1,9 @@
 export interface ServerEnv {
   openrouterKey: string;
-  supabaseUrl: string;
-  serviceRoleKey: string;
 }
 
 const KEYS = {
   openrouterKey: "OPENROUTER_API_KEY",
-  supabaseUrl: "NEXT_PUBLIC_SUPABASE_URL",
-  serviceRoleKey: "SUPABASE_SERVICE_ROLE_KEY",
 } as const;
 
 /** Pure reader so it can be unit-tested without process.env. */

@@ -13,9 +13,7 @@ The whole Atlas app — UI and API — as one Next.js 16 project on Vercel.
 - **UI.** `useTripStream` reduces events into a live trip; `TripWorkspace`
   renders day cards and MapLibre pins as they land (`motion` animations,
   bottom sheet on mobile, side panel on desktop).
-- **Data.** Supabase Postgres via the service-role client in `src/server/`
-  (table grants for anon/authenticated are revoked). Auth is Supabase Google
-  OAuth; every API route checks `public.allowed_emails`.
+- **Data.** The Next.js server calls named operations on the Cloudflare Worker in `../d1/`. Google sign-in uses a registered web origin, verified Google ID tokens, and opaque sessions stored as hashes in D1. Use a dedicated client and Worker for isolated development.
 
 ```
 src/server/      server-only: env, OpenRouter client, auth, geocode, trips, refine
@@ -52,7 +50,4 @@ node --env-file=.env.local --conditions=react-server --import tsx scripts/smoke-
 
 ## Deploy
 
-Pushes to `main` deploy through Vercel. Required env vars there:
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; optional
-`GOOGLE_MAPS_API_KEY`.
+Pushes to `main` deploy through Vercel. Set `OPENROUTER_API_KEY` and `ATLAS_DB_KEY` on the server. `GOOGLE_MAPS_API_KEY` is optional. The production OAuth client authorises https://atlas.viggy.dev.
